@@ -5,6 +5,7 @@ import { nombreCompleto } from '@/data/selectores';
 import { borrarSuscripcionPush, guardarSuscripcionPush, invocarEnvioPush } from '@/data/supabase/push';
 import { cancelarSuscripcion, clavePublicaVapid, estadoPermiso, iosSinInstalar, soportaPush, suscribir, suscripcionActual } from '@/lib/push';
 import { CATEGORIA_LABEL } from '@/domain/types';
+import { SEMANAS_POR_MES } from '@/domain/rules';
 import { Boton, Chip, Entrada, Hoja, Interruptor, Tarjeta, toast } from '@/ui';
 import { useCliente } from './useCliente';
 import { actividadIncluida, cap, horarioFijoDe, periodoTexto, textoFranja } from './consultas';
@@ -180,7 +181,9 @@ export function Perfil() {
               <Fila etiqueta="Modalidad">{contrato.modalidad === 'FIJO' ? 'Horario fijo' : 'Turno libre'}</Fila>
               {tarifa.tipo === 'BONO' && tarifa.bono && <Fila etiqueta="Sesiones">{contrato.sesionesRestantes ?? 0} de {tarifa.bono.sesiones} disponibles</Fila>}
               {tarifa.tipo === 'RECURRENTE' && tarifa.cupos.map((c) => (
-                <Fila key={c.categoria} etiqueta={CATEGORIA_LABEL[c.categoria]}>{c.sesionesSemana} {c.sesionesSemana === 1 ? 'clase' : 'clases'} por semana</Fila>
+                <Fila key={c.categoria} etiqueta={CATEGORIA_LABEL[c.categoria]}>{contrato.modalidad === 'LIBRE'
+                  ? `${c.sesionesSemana * SEMANAS_POR_MES} clases al mes, repartidas como quieras`
+                  : `${c.sesionesSemana} ${c.sesionesSemana === 1 ? 'clase' : 'clases'} por semana`}</Fila>
               ))}
             </dl>
             {franjas.length > 0 && (

@@ -248,7 +248,7 @@ export function DetalleClase() {
       </Confirmacion>
       <Confirmacion abierta={quitar != null} onCerrar={() => setQuitar(null)} titulo="Quitar de la clase" textoConfirmar="Quitar alumno" peligro onConfirmar={confirmarQuitar}>
         <p><strong className="text-ink">{nombreCompleto(clientes.get(quitar?.clienteId ?? ''))}</strong> dejará de estar apuntado/a a esta clase.</p>
-        <p>No se le penaliza: se le devuelve el derecho (recuperación, sesión de bono o recuperación consumida) para que pueda usarlo en otra clase.</p>
+        <p>No se le penaliza: se le devuelve el derecho (recuperación, sesión de bono o recuperación consumida) para que pueda usarlo en otra clase. En turno libre, la clase vuelve a sus clases del mes (recuperación solo en la última semana del mes).</p>
         {espera.length > 0 && !esperaCerrada && <p>La plaza que queda libre será para <strong className="text-ink">{nombreCompleto(espera[0].cliente)}</strong>, que es quien va primero en la lista de espera.</p>}
       </Confirmacion>
       <Confirmacion abierta={quitarEspera != null} onCerrar={() => setQuitarEspera(null)} titulo="Quitar de la lista de espera" textoConfirmar="Quitar de la lista" peligro onConfirmar={confirmarQuitarEspera}>
@@ -311,7 +311,7 @@ function HojaAnadirAlumno({ abierta, onCerrar, claseId, yaApuntados }: { abierta
           <p className="text-sm text-ink-muted">¿Cómo se apunta?</p>
           <div className="grid gap-2">
             {puede('RESERVAS_GESTIONAR') && !error && (
-              <OpcionModo titulo="Con su tarifa" texto="Aplica las reglas de su tarifa: cupo semanal, bono o recuperación disponible." onClick={() => anadir('TARIFA')} />
+              <OpcionModo titulo="Con su tarifa" texto="Aplica las reglas de su tarifa: clases del mes (turno libre), de la semana (horario fijo), bono o recuperación disponible." onClick={() => anadir('TARIFA')} />
             )}
             {puede('RESERVAS_GESTIONAR') && error && (
               <OpcionModo titulo="Añadir de todos modos (manual)" texto="Se apunta sin descontar de la tarifa. Queda registrado como reserva manual." onClick={() => anadir('MANUAL')} destacada />

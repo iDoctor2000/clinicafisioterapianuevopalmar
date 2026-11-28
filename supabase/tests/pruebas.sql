@@ -121,16 +121,19 @@ begin
 end $$;
 
 \echo
-\echo '== 3. Contratos (admin): A turno libre 2 dirigidas/semana, B horario fijo mar+jue 18:00, C bono 10 dirigidas'
+\echo '== 3. Contratos (admin): A turno libre 2 dirigidas/semana (8 al mes, 0053), B horario fijo mar+jue 18:00, C bono 10 dirigidas'
 select pruebas.como('admin');
-select pruebas.guardar('con_a', public.crear_contrato(pruebas.id('cliente_a'), pruebas.id('tar_dir2'), public._hoy(), null, 'LIBRE')::text);
+-- 0053: A cuenta por meses; su contrato cubre meses enteros (del día 1 de este mes al último del tercero) para que
+-- las cifras no dependan del día en que se pasan las pruebas.
+select pruebas.guardar('con_a', public.crear_contrato(pruebas.id('cliente_a'), pruebas.id('tar_dir2'), date_trunc('month', public._hoy())::date,
+                                  (date_trunc('month', public._hoy()) + interval '4 months - 1 day')::date, 'LIBRE')::text);
 select pruebas.guardar('con_b', public.crear_contrato(pruebas.id('cliente_b'), pruebas.id('tar_dir2'), public._hoy(), null, 'FIJO',
                                   array[pruebas.id('pl_mar_1800'), pruebas.id('pl_jue_1800')])::text);
 select pruebas.guardar('con_c', public.crear_contrato(pruebas.id('cliente_c'), pruebas.id('tar_bono_dir'), public._hoy())::text);
 do $$
 declare v_esperadas int; v_reales int;
 begin
-  assert (select fecha_fin from public.contratos where id = pruebas.id('con_a')) = (public._hoy() + interval '3 months')::date, 'fecha fin por defecto (3 meses)';
+  assert (select fecha_fin from public.contratos where id = pruebas.id('con_b')) = (public._hoy() + interval '3 months')::date, 'fecha fin por defecto (3 meses)';
   assert (select fecha_fin from public.contratos where id = pruebas.id('con_c')) = (public._hoy() + interval '6 months')::date, 'fecha fin bono (6 meses)';
   assert (select sesiones_restantes from public.contratos where id = pruebas.id('con_c')) = 10, 'bono con 10 sesiones';
   select count(*) into v_esperadas from public.clases c join public.contratos k on k.id = pruebas.id('con_b')
@@ -144,7 +147,7 @@ begin
 end $$;
 
 \echo
-\echo '== 4. Turno libre (cliente A): cupo semanal de 2 dirigidas'
+\echo '== 4. Turno libre (cliente A): 8 dirigidas al mes, sin tope por semana (0053)'
 select pruebas.como('a');
 select pruebas.guardar('cl_lun_0900', pruebas.clase(pruebas.id('pl_lun_0900'), pruebas.fecha('lunes'))::text);
 select pruebas.guardar('cl_mar_1100', pruebas.clase(pruebas.id('pl_mar_1100'), pruebas.fecha('lunes') + 1)::text);
@@ -158,18 +161,22 @@ do $$
 declare r jsonb;
 begin
   r := public.reservar(pruebas.id('cl_lun_0900'));
-  assert r->>'via' = 'CUPO_SEMANAL' and r->>'mensaje' = 'Clase 1 de 2 de esta semana.', r::text;
+  assert r->>'via' = 'CUPO_SEMANAL' and r->>'mensaje' = format('Clase 1 de 8 de %s.', public._nombre_mes(pruebas.fecha('lunes'))), r::text;
   r := public.reservar(pruebas.id('cl_mar_1100'));
-  assert r->>'via' = 'CUPO_SEMANAL' and r->>'mensaje' = 'Clase 2 de 2 de esta semana.', r::text;
+  -- El martes puede caer ya en el mes siguiente (si el lunes es el último día del mes).
+  assert r->>'via' = 'CUPO_SEMANAL' and r->>'mensaje' = format('Clase %s de 8 de %s.',
+    case when date_trunc('month', pruebas.fecha('lunes')) = date_trunc('month', pruebas.fecha('lunes') + 1) then 2 else 1 end,
+    public._nombre_mes(pruebas.fecha('lunes') + 1)), r::text;
   assert (select origen from public.reservas where id = (r->>'reserva_id')::uuid) = 'CLIENTE', 'origen CLIENTE';
   assert (select creado_por from public.reservas where id = (r->>'reserva_id')::uuid) = pruebas.id('u_a'), 'creado_por = usuario';
   raise notice 'OK dos reservas dentro del cupo';
 end $$;
-select pruebas.espera_error(format('select public.reservar(%L)', pruebas.id('cl_mie_0900')), 'Ya tienes las 2 clases de esta semana.');
+-- 0053: una tercera en la misma semana ya se puede (se mira sin reservarla para no cambiar lo que viene después).
+do $$ begin assert (public.evaluar_reserva(pruebas.id('cl_mie_0900'))->>'ok')::boolean, 'tercera clase en la misma semana'; end $$;
 select pruebas.espera_error(format('select public.reservar(%L)', pruebas.id('cl_lun_1000')), 'Tu tarifa no incluye reformer.');
 select pruebas.espera_error(format('select public.reservar(%L)', pruebas.id('cl_mar_1100')), 'Ya tienes plaza en esta clase.');
--- Un cliente no puede reservar en nombre de otro: p_cliente_id se ignora (el mensaje es el del cupo de A, no el de B)
-select pruebas.espera_error(format('select public.reservar(%L, %L)', pruebas.id('cl_lun_1800'), pruebas.id('cliente_b')), 'Ya tienes las 2 clases de esta semana.');
+-- Un cliente no puede evaluar ni reservar en nombre de otro: p_cliente_id se ignora (A puede; para B, con horario fijo, no valdría).
+do $$ begin assert (public.evaluar_reserva(pruebas.id('cl_lun_1800'), pruebas.id('cliente_b'))->>'ok')::boolean, 'se evalúa como A, no como B'; end $$;
 -- Fuera de la ventana de reserva
 select pruebas.espera_error(format('select public.reservar(%L)', pruebas.clase(pruebas.id('pl_lun_0900'), pruebas.fecha('lunes') + 21)), 'Solo se puede reservar con 14 días de antelación.');
 
@@ -200,43 +207,32 @@ do $$ begin
 end $$;
 
 \echo
-\echo '== 7. Cancelación con antelación → recuperación; la recuperación permite reservar fuera del cupo'
+\echo '== 7. Turno libre (0053): cancelar a tiempo devuelve la clase a su mes; recuperación solo en los últimos 7 días del mes'
 select pruebas.como('a');
 select pruebas.guardar('res_lun', (select id::text from public.reservas where clase_id = pruebas.id('cl_lun_0900') and cliente_id = pruebas.id('cliente_a') and estado = 'RESERVADA'));
 do $$
-declare r jsonb; rec public.recuperaciones%rowtype;
+declare r jsonb; rec public.recuperaciones%rowtype; v_ult boolean := public._libre_cancela_con_recuperacion(pruebas.fecha('lunes'));
 begin
   r := public.cancelar_reserva(pruebas.id('res_lun'));
-  assert (r->>'recuperable')::boolean and r->>'estado' = 'CANCELADA_RECUPERABLE' and (r->>'recuperacion_id') is not null, r::text;
+  assert (r->>'recuperable')::boolean and r->>'estado' = 'CANCELADA_RECUPERABLE', r::text;
   assert (select estado from public.reservas where id = pruebas.id('res_lun')) = 'CANCELADA_RECUPERABLE', 'estado reserva';
-  select * into rec from public.recuperaciones where id = (r->>'recuperacion_id')::uuid;
-  assert rec.estado = 'DISPONIBLE' and rec.motivo = 'CANCELACION_CLIENTE' and rec.categorias_permitidas = '{DIRIGIDA}'::public.categoria[]
-     and rec.reserva_origen_id = pruebas.id('res_lun') and rec.cliente_id = pruebas.id('cliente_a'), 'recuperación creada';
-  assert rec.caduca_el = (select fecha_fin from public.contratos where id = pruebas.id('con_a')), 'caduca con el contrato';
-  perform pruebas.guardar('rec_a', rec.id::text);
-
-  -- La cancelada recuperable ya no consume cupo: el miércoles entra por cupo (2 de 2)
+  if v_ult then
+    -- La clase es de los últimos 7 días de su mes: ya no le da tiempo a usarla en ese mes → recuperación.
+    select * into rec from public.recuperaciones where id = (r->>'recuperacion_id')::uuid;
+    assert rec.estado = 'DISPONIBLE' and rec.motivo = 'CANCELACION_CLIENTE' and rec.categorias_permitidas = '{DIRIGIDA}'::public.categoria[]
+       and rec.reserva_origen_id = pruebas.id('res_lun') and rec.cliente_id = pruebas.id('cliente_a'), 'recuperación creada';
+    assert rec.caduca_el = (select fecha_fin from public.contratos where id = pruebas.id('con_a')), 'caduca con el contrato';
+  else
+    assert r->>'recuperacion_id' is null, 'a mitad de mes no hay recuperación: la clase vuelve a su mes';
+    assert not exists (select 1 from public.recuperaciones where cliente_id = pruebas.id('cliente_a')), 'ninguna recuperación';
+  end if;
+  -- El miércoles entra por sus clases del mes (no hace falta recuperación).
   r := public.reservar(pruebas.id('cl_mie_0900'));
-  assert r->>'via' = 'CUPO_SEMANAL' and r->>'mensaje' = 'Clase 2 de 2 de esta semana.', r::text;
+  assert r->>'via' = 'CUPO_SEMANAL' and r->>'mensaje' like 'Clase % de 8 de %.', r::text;
   perform pruebas.guardar('res_mie', r->>'reserva_id');
-
-  -- Semana completa: el viernes se reserva con la recuperación
-  r := public.reservar(pruebas.id('cl_vie_0900'));
-  assert r->>'via' = 'RECUPERACION' and r->>'mensaje' = 'Semana completa: se utilizará una recuperación.', r::text;
-  assert (select origen from public.reservas where id = (r->>'reserva_id')::uuid) = 'RECUPERACION', 'origen RECUPERACION';
-  assert (select recuperacion_usada_id from public.reservas where id = (r->>'reserva_id')::uuid) = pruebas.id('rec_a'), 'recuperación enlazada';
-  assert (select estado from public.recuperaciones where id = pruebas.id('rec_a')) = 'USADA', 'recuperación USADA';
-  perform pruebas.guardar('res_vie', r->>'reserva_id');
-
-  -- Cancelar con antelación la reserva hecha con recuperación la devuelve (no crea otra)
-  r := public.cancelar_reserva(pruebas.id('res_vie'));
-  assert (r->>'recuperable')::boolean and (r->>'recuperacion_id')::uuid = pruebas.id('rec_a'), r::text;
-  assert (select estado from public.recuperaciones where id = pruebas.id('rec_a')) = 'DISPONIBLE', 'recuperación devuelta';
-  assert (select usada_en_reserva_id from public.recuperaciones where id = pruebas.id('rec_a')) is null, 'enlace limpiado';
-  assert (select count(*) from public.recuperaciones where cliente_id = pruebas.id('cliente_a')) = 1, 'no se crean recuperaciones extra';
-  raise notice 'OK recuperación creada, usada fuera del cupo y devuelta';
+  raise notice 'OK cancelación de turno libre (%)', case when v_ult then 'con recuperación, fin de mes' else 'la clase vuelve al mes' end;
 end $$;
-select pruebas.espera_error(format('select public.cancelar_reserva(%L)', pruebas.id('res_vie')), 'La reserva ya está cancelada.');
+select pruebas.espera_error(format('select public.cancelar_reserva(%L)', pruebas.id('res_lun')), 'La reserva ya está cancelada.');
 select pruebas.como('b');
 select pruebas.espera_error(format('select public.cancelar_reserva(%L)', pruebas.id('res_mie')), 'Esta reserva no es tuya.');
 
@@ -1997,6 +1993,13 @@ select pruebas.como('admin');
 select pruebas.guardar('clase_33', (select c.id from public.clases c where c.plantilla_id = pruebas.id('pl_lun_0900') and c.estado = 'PROGRAMADA'
   and c.fecha >= public._hoy() + 2 and exists (select 1 from public.reservas r where r.clase_id = c.id and r.estado = 'RESERVADA') order by c.fecha limit 1)::text);
 select pruebas.guardar('fecha_33', (select fecha from public.clases where id = pruebas.id('clase_33'))::text);
+-- Si solo tiene reservas automáticas (fijos), la franja la recrea en vez de cancelarla: que tenga una hecha a mano.
+select pruebas.sistema();
+insert into public.reservas (clase_id, cliente_id, origen)
+select pruebas.id('clase_33'), pruebas.id('cliente_c'), 'MANUAL'
+ where not exists (select 1 from public.reservas where clase_id = pruebas.id('clase_33') and estado = 'RESERVADA' and origen <> 'AUTOMATICA')
+   and not exists (select 1 from public.reservas where clase_id = pruebas.id('clase_33') and cliente_id = pruebas.id('cliente_c') and estado = 'RESERVADA');
+select pruebas.como('admin');
 select pruebas.guardar('res_33', (select array_agg(id order by id) from public.reservas where clase_id = pruebas.id('clase_33') and estado = 'RESERVADA')::text);
 -- Como el 27/10: «Vigente desde» el día después de esa clase.
 update public.plantillas_clase set vigencia_desde = current_setting('pruebas.fecha_33')::date + 1 where id = pruebas.id('pl_lun_0900');
@@ -3254,6 +3257,95 @@ end $$;
 delete from public.push_personal_pendientes;
 update public.trabajadores set atiende_buzon = false, buzon_push = true;
 update public.config_centro set buzon_activo = true, buzon_desde = '08:00', buzon_hasta = '22:00';
+
+\echo '== 61. Turno libre por meses (0053): 8 al mes como quiera, la clase cancelada vuelve al mes, recuperación con el mes completo'
+select pruebas.sistema();
+select pruebas.guardar('ventana_61', (select dias_ventana_reserva::text from public.config_centro));
+update public.config_centro set dias_ventana_reserva = 75;
+select pruebas.guardar('u_m', '20000000-0000-4000-8000-000000000061');
+select pruebas.guardar('cliente_m', 'e0000000-0000-4000-8000-000000000061');
+insert into auth.users (id, email) values (pruebas.id('u_m'), 'marta@test.local');
+insert into public.clientes (id, nombre, apellidos, dni, email, telefono, user_id) values
+  (pruebas.id('cliente_m'), 'Marta', 'Mensual', '61616161M', 'marta@test.local', '600 000 061', pruebas.id('u_m'));
+-- El mes siguiente entero: diez clases de dirigidas a las 07:00 del 2 al 11 (las tres primeras, en la misma semana o casi).
+select pruebas.guardar('mes_61', (date_trunc('month', public._hoy()) + interval '1 month')::date::text);
+do $$
+declare v_id uuid;
+begin
+  for i in 1..10 loop
+    insert into public.clases (actividad_id, fecha, hora_inicio, duracion_min, monitor_id, plazas, extraordinaria)
+    values (pruebas.id('act_suelo'), pruebas.fecha('mes_61') + i, '07:00', 55, pruebas.id('tra_ana'), 8, true) returning id into v_id;
+    perform pruebas.guardar('c61_' || i, v_id::text);
+  end loop;
+end $$;
+select pruebas.como('admin');
+select pruebas.guardar('con_m', public.crear_contrato(pruebas.id('cliente_m'), pruebas.id('tar_dir2'), pruebas.fecha('mes_61'),
+                                 (pruebas.fecha('mes_61') + interval '2 months - 1 day')::date, 'LIBRE')::text);
+begin;
+set local role authenticated;
+select pruebas.como('m');
+do $$
+declare r jsonb; v_mes text := public._nombre_mes(pruebas.fecha('mes_61'));
+begin
+  for i in 1..8 loop
+    r := public.reservar(pruebas.id('c61_' || i));
+    assert r->>'via' = 'CUPO_SEMANAL' and r->>'mensaje' = format('Clase %s de 8 de %s.', i, v_mes), r::text;
+    perform pruebas.guardar('r61_' || i, r->>'reserva_id');
+  end loop;
+end $$;
+select pruebas.espera_error(format('select public.reservar(%L)', pruebas.id('c61_9')), format('Ya tienes las 8 clases de %s.', public._nombre_mes(pruebas.fecha('mes_61'))));
+-- Cancela a tiempo una del mes (quedan más de 7 días de ese mes): sin recuperación, la clase vuelve al mes.
+do $$
+declare r jsonb;
+begin
+  r := public.cancelar_reserva(pruebas.id('r61_3'));
+  assert (r->>'recuperable')::boolean and r->>'recuperacion_id' is null, r::text;
+  assert not exists (select 1 from public.recuperaciones where cliente_id = pruebas.id('cliente_m')), 'sin recuperación';
+  r := public.reservar(pruebas.id('c61_9'));
+  assert r->>'via' = 'CUPO_SEMANAL' and r->>'mensaje' like 'Clase 8 de 8 de %', r::text;
+end $$;
+commit;
+-- Con el mes completo, una recuperación (aquí, autorizada por el centro) permite una más; al cancelarla se devuelve.
+select pruebas.como('admin');
+select pruebas.guardar('rec_m', public.autorizar_recuperacion(pruebas.id('cliente_m'), 'DIRIGIDA', array['DIRIGIDA']::public.categoria[],
+                                (pruebas.fecha('mes_61') + interval '2 months - 1 day')::date, 'prueba 0053')::text);
+begin;
+set local role authenticated;
+select pruebas.como('m');
+do $$
+declare r jsonb;
+begin
+  r := public.reservar(pruebas.id('c61_10'));
+  assert r->>'via' = 'RECUPERACION' and r->>'mensaje' = 'Mes completo: se utilizará una recuperación.', r::text;
+  r := public.cancelar_reserva((r->>'reserva_id')::uuid);
+  assert (r->>'recuperacion_id')::uuid = pruebas.id('rec_m') and (select estado from public.recuperaciones where id = pruebas.id('rec_m')) = 'DISPONIBLE', r::text;
+  assert (select count(*) from public.recuperaciones where cliente_id = pruebas.id('cliente_m')) = 1, 'no se crean recuperaciones extra';
+end $$;
+commit;
+select pruebas.sistema();
+-- Una cancelación que dio recuperación sigue contando en su mes (la clase está en la recuperación, no se da dos veces).
+update public.recuperaciones set reserva_origen_id = pruebas.id('r61_4') where id = pruebas.id('rec_m');
+update public.reservas set estado = 'CANCELADA_RECUPERABLE' where id = pruebas.id('r61_4');
+do $$ begin
+  assert public._cupo_consumido_en_mes(pruebas.id('con_m'), 'DIRIGIDA', pruebas.fecha('mes_61') + 1) = 8, 'la cancelada con recuperación cuenta';
+  assert public._cupo_consumido_en_mes(pruebas.id('con_m'), null, pruebas.fecha('mes_61') + 40) = 0, 'el mes siguiente empieza de cero';
+end $$;
+-- El cupo del mes y cuándo da recuperación cancelar, con fechas fijas.
+do $$ begin
+  assert public._cupo_mensual(2, '2026-01-01', '2026-12-31', '2026-10-15') = 8, 'mes entero: 2 × 4';
+  assert public._cupo_mensual(3, '2026-01-01', '2026-12-31', '2026-02-10') = 12, 'febrero también: 3 × 4';
+  assert public._cupo_mensual(2, '2026-11-15', '2026-12-31', '2026-11-20') = 4, 'empieza el 15: la mitad';
+  assert public._cupo_mensual(1, '2026-10-08', '2026-12-31', '2026-10-20') = 3, 'empieza el 8 de octubre, 1 por semana: 3';
+  assert public._cupo_mensual(2, '2026-10-01', '2026-12-10', '2026-12-05') = 3, 'termina el 10 de diciembre: 3';
+  assert public._cupo_mensual(1, '2026-10-31', '2026-12-31', '2026-10-31') = 1, 'un solo día: al menos 1';
+  assert public._cupo_mensual(2, '2026-11-01', '2026-11-30', '2026-10-20') = 0, 'fuera del contrato: 0';
+  assert public._libre_cancela_con_recuperacion('2026-11-30', '2026-11-24'), 'quedan 7 días del mes: recuperación';
+  assert not public._libre_cancela_con_recuperacion('2026-11-30', '2026-11-23'), 'quedan 8: la clase vuelve al mes';
+  assert not public._libre_cancela_con_recuperacion('2026-12-02', '2026-11-28'), 'la clase es del mes siguiente: tiene todo ese mes';
+  assert public._nombre_mes('2026-02-10') = 'febrero', 'nombre del mes';
+end $$;
+-- El horario fijo no cambia: B sigue sin poder ir a otra clase sin recuperación (ver bloque 5).
+update public.config_centro set dias_ventana_reserva = current_setting('pruebas.ventana_61')::int;
 
 \echo
 \echo '== Todas las comprobaciones han pasado.'

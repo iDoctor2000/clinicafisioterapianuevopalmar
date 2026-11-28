@@ -256,6 +256,7 @@ function HojaDetalleClase({ vista, ahora, onCerrar, onReservar, onCancelar }: { 
     if (ev.via === 'RECUPERACION') viaTexto = `Se usará una de tus recuperaciones${recuperaciones.length > 1 ? ` (tienes ${recuperaciones.length})` : ''}.`;
     else viaTexto = ev.mensaje;
     if (ev.via === 'RECUPERACION' && ev.mensaje.startsWith('Semana completa')) viaTexto = `Ya tienes todas las clases de esta semana, así que se usará una de tus recuperaciones.`;
+    if (ev.via === 'RECUPERACION' && ev.mensaje.startsWith('Mes completo')) viaTexto = `Ya tienes todas las clases de este mes, así que se usará una de tus recuperaciones.`;
   }
 
   return (

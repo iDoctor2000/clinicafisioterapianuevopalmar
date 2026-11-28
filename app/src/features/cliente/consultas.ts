@@ -20,7 +20,8 @@ export function evaluarReservaDe(db: Db, clienteId: Id, claseId: Id, ahora: Date
     ahora, config: db.config, contrato, tarifa, clase, actividad,
     reservasCliente: db.reservas.filter((r) => r.clienteId === clienteId),
     reservasClase: db.reservas.filter((r) => r.claseId === clase.id),
-    recuperaciones, clasesPorId: indexar(db.clases), actividadesPorId: indexar(db.actividades),
+    recuperaciones, recuperacionesTodas: db.recuperaciones.filter((r) => r.clienteId === clienteId),
+    clasesPorId: indexar(db.clases), actividadesPorId: indexar(db.actividades),
   });
 }
 
@@ -33,7 +34,8 @@ export function evaluarReservaSinPlazas(db: Db, clienteId: Id, claseId: Id, ahor
   return evaluarReserva({
     ahora, config: db.config, contrato, tarifa: tarifaDe(db, contrato), clase: { ...clase, ocupadas: 0 }, actividad,
     reservasCliente: db.reservas.filter((r) => r.clienteId === clienteId), reservasClase: [],
-    recuperaciones: recuperacionesDisponiblesDe(db, clienteId, aISODate(ahora)), clasesPorId: indexar(db.clases), actividadesPorId: indexar(db.actividades),
+    recuperaciones: recuperacionesDisponiblesDe(db, clienteId, aISODate(ahora)), recuperacionesTodas: db.recuperaciones.filter((r) => r.clienteId === clienteId),
+    clasesPorId: indexar(db.clases), actividadesPorId: indexar(db.actividades),
   });
 }
 

@@ -3,8 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { CalendarDays, Clock, User, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useStore } from '@/data/store';
 import type { ReservaVista } from '@/data/selectores';
-import { clasificarCancelacion, puedeCancelarCliente } from '@/domain/rules';
-import { fechaLarga, horaFin } from '@/domain/fechas';
+import { clasificarCancelacion, libreCancelaConRecuperacion, nombreDelMes, puedeCancelarCliente } from '@/domain/rules';
+import { aISODate, fechaLarga, horaFin } from '@/domain/fechas';
 import { Boton, Chip, Hoja, Tarjeta, toast } from '@/ui';
 import { cn } from '@/lib/cn';
 import { chipEstado, chipOrigen } from './estados';
@@ -134,6 +134,12 @@ export function HojaCancelar({ vista, onCerrar }: { vista: ReservaVista | null; 
   // 0050: si entró sola desde la lista de espera de su clase fija, cancelar nunca le hace perder la clase.
   const clasif = reserva.cancelacionLibre ? { recuperable: true } : clasificarCancelacion(clase, ahora, db.config);
   const limite = db.config.minutosAntelacionCancelacion;
+  // 0053: turno libre por meses: cancelar a tiempo devuelve la clase a su mes (recuperación solo en los últimos días).
+  const contrato = reserva.contratoId ? db.contratos.find((c) => c.id === reserva.contratoId) : undefined;
+  const tarifa = contrato ? db.tarifas.find((t) => t.id === contrato.tarifaId) : undefined;
+  const libre = contrato?.modalidad === 'LIBRE' && tarifa?.tipo === 'RECURRENTE';
+  const vuelveAlMes = libre && reserva.origen !== 'RECUPERACION' && reserva.origen !== 'BONO' && reserva.origen !== 'CLASE_SUELTA' && !libreCancelaConRecuperacion(clase.fecha, aISODate(ahora));
+  const mes = nombreDelMes(clase.fecha);
   const limiteTxt = limite % 60 === 0 ? `${limite / 60} ${limite === 60 ? 'hora' : 'horas'}` : `${limite} minutos`;
 
   let explicacion: ReactNode;
@@ -142,6 +148,7 @@ export function HojaCancelar({ vista, onCerrar }: { vista: ReservaVista | null; 
   } else if (clasif.recuperable) {
     if (reserva.origen === 'RECUPERACION') explicacion = `Cancelas con más de ${limiteTxt} de antelación: te devolveremos la recuperación que usaste para reservar.`;
     else if (reserva.origen === 'BONO') explicacion = `Cancelas con más de ${limiteTxt} de antelación: te devolveremos la sesión a tu bono.`;
+    else if (vuelveAlMes) explicacion = `Si cancelas ahora, con más de ${limiteTxt} de antelación, esta clase vuelve a tus clases de ${mes}: podrás reservar otra cuando quieras.`;
     else explicacion = `Si cancelas ahora, con más de ${limiteTxt} de antelación, podrás recuperar esta clase otro día.`;
   } else {
     explicacion = `Quedan menos de ${limite} minutos para la clase: si cancelas no podrás recuperarla, pero avisarás al monitor.`;
@@ -152,7 +159,10 @@ export function HojaCancelar({ vista, onCerrar }: { vista: ReservaVista | null; 
     const r = await ejecutar('cancelarReserva', { reservaId: reserva.id });
     setEnviando(false);
     if (r.ok) {
-      toast.ok(r.valor.recuperable ? 'Plaza cancelada. Tienes una clase para recuperar.' : 'Plaza cancelada. Hemos avisado al monitor.');
+      toast.ok(!r.valor.recuperable ? 'Plaza cancelada. Hemos avisado al monitor.'
+        : reserva.origen === 'BONO' ? 'Plaza cancelada. Te devolvemos la sesión a tu bono.'
+        : r.valor.recuperacion || reserva.origen === 'RECUPERACION' ? 'Plaza cancelada. Tienes una clase para recuperar.'
+        : `Plaza cancelada. La clase vuelve a tus clases de ${mes}: puedes reservar otra.`);
       onCerrar();
     } else {
       toast.error(r.error);
