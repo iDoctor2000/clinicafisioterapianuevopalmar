@@ -51,19 +51,21 @@ export function Conversacion({ consulta, lado, nombreAlumno, firmaDe }: {
 }
 
 /** Caja para escribir un mensaje, con el contador de letras cuando se acerca al límite. */
-export function CajaMensaje({ onEnviar, placeholder, etiqueta = 'Enviar', pie, autoFocus }: {
+export function CajaMensaje({ onEnviar, placeholder, etiqueta = 'Enviar', pie, autoFocus, falta }: {
   /** Devuelve true si se ha enviado (y entonces se vacía la caja). */
   onEnviar: (texto: string) => Promise<boolean>;
   placeholder: string;
   etiqueta?: string;
   pie?: ReactNode;
   autoFocus?: boolean;
+  /** Lo que falta antes de poder enviar (p. ej. elegir el motivo): el botón no se activa y se dice al lado. */
+  falta?: string | null;
 }) {
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
   const quedan = MAX_LETRAS_MENSAJE - texto.length;
   const enviar = async () => {
-    if (enviando || !texto.trim() || quedan < 0) return;
+    if (enviando || falta || !texto.trim() || quedan < 0) return;
     setEnviando(true);
     const hecho = await onEnviar(texto);
     setEnviando(false);
@@ -76,8 +78,10 @@ export function CajaMensaje({ onEnviar, placeholder, etiqueta = 'Enviar', pie, a
         className="w-full rounded-2xl border border-ink/15 bg-white px-4 py-3 text-[17px] leading-relaxed placeholder:text-ink-muted focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 min-h-[6rem]"
       />
       <div className="mt-2 flex items-center gap-3">
-        <p className={cn('flex-1 min-w-0 text-sm font-semibold', quedan < 0 ? 'text-rose' : 'text-ink-muted')}>{quedan < 200 ? (quedan >= 0 ? `Te quedan ${quedan} letras.` : `Sobran ${-quedan} letras.`) : ''}</p>
-        <Boton onClick={() => void enviar()} cargando={enviando} disabled={!texto.trim() || quedan < 0}><Send className="h-5 w-5" /> {etiqueta}</Boton>
+        <p className={cn('flex-1 min-w-0 text-sm font-semibold', quedan < 0 ? 'text-rose' : falta ? 'text-cocoa' : 'text-ink-muted')} aria-live="polite">
+          {quedan < 0 ? `Sobran ${-quedan} letras.` : falta ? falta : quedan < 200 ? `Te quedan ${quedan} letras.` : ''}
+        </p>
+        <Boton onClick={() => void enviar()} cargando={enviando} disabled={!!falta || !texto.trim() || quedan < 0}><Send className="h-5 w-5" /> {etiqueta}</Boton>
       </div>
       {pie && <div className="mt-3 text-sm text-ink-muted">{pie}</div>}
     </div>

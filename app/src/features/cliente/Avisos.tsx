@@ -181,6 +181,7 @@ function HojaEscribir({ onCerrar, onEnviada }: { onCerrar: () => void; onEnviada
       </fieldset>
       <div className="mt-4">
         <CajaMensaje
+          falta={motivo ? null : '↑ Elige arriba sobre qué es tu mensaje.'}
           placeholder="Escribe aquí tu mensaje…"
           pie={<><p>{textoHorarioBuzon(db.config, new Date())}</p><p className="mt-1">Tu mensaje solo lo lee la dirección del centro. Si es urgente, mejor llama.</p></>}
           onEnviar={async (texto) => {
