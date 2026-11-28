@@ -65,7 +65,9 @@ export function PestanaTarifa({ cliente }: { cliente: Cliente }) {
               <Dato etiqueta="Periodo">{fechaMedia(contrato.fechaInicio)} → {fechaMedia(contrato.fechaFin)}</Dato>
               <Dato etiqueta="Modalidad">{contrato.modalidad === 'FIJO' ? 'Horario fijo' : 'Turno libre'}</Dato>
               {tarifa.tipo === 'BONO' && <Dato etiqueta="Sesiones restantes">{contrato.sesionesRestantes ?? 0} de {tarifa.bono?.sesiones}</Dato>}
-              {tarifa.tipo === 'RECURRENTE' && <Dato etiqueta="Cupo semanal">{tarifa.cupos.map((c) => `${c.sesionesSemana} ${CATEGORIA_LABEL[c.categoria].toLowerCase()}`).join(' + ')}</Dato>}
+              {tarifa.tipo === 'RECURRENTE' && (contrato.modalidad === 'LIBRE'
+                ? <Dato etiqueta="Clases al mes">{tarifa.cupos.map((c) => `${c.sesionesSemana * 4} ${CATEGORIA_LABEL[c.categoria].toLowerCase()}`).join(' + ')} (repartidas como quiera)</Dato>
+                : <Dato etiqueta="Cupo semanal">{tarifa.cupos.map((c) => `${c.sesionesSemana} ${CATEGORIA_LABEL[c.categoria].toLowerCase()}`).join(' + ')}</Dato>)}
               {previstas != null && <Dato etiqueta="Sesiones previstas en el periodo">{previstas} (descontando cierres)</Dato>}
               {veFinanzas && <Dato etiqueta="Pago">{textoPago(contrato, tarifa.tipo === 'RECURRENTE')}</Dato>}
               {contrato.notas && <Dato etiqueta="Notas" className="sm:col-span-2">{contrato.notas}</Dato>}

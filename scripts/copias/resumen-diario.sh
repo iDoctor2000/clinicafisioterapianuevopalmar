@@ -224,7 +224,8 @@ select line from (
         ('0049', pg_get_functiondef('public.renovar_contratos(uuid[], date)'::regprocedure) like '%precio_centimos%'),
         ('0050', to_regclass('public.lista_espera_rechazos') is not null),
         ('0051', exists (select 1 from pg_trigger where tgname = 'contratos_pago_sin_cobro')),
-        ('0052', to_regprocedure('public.enviar_consulta(text, text)') is not null))
+        ('0052', to_regprocedure('public.enviar_consulta(text, text)') is not null),
+        ('0053', to_regprocedure('public._cupo_mensual(integer, date, date, date)') is not null))
       select case when bool_and(ok) then 'todas aplicadas, hasta la ' || max(n)
                   else '⚠️ falta ejecutar: ' || string_agg(n, ', ' order by n) filter (where not ok) end
         from m) || ' |'

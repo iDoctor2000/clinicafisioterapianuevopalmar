@@ -18,7 +18,7 @@ import { aISODate, diaSemanaDe, esDiaCierre, esPasada, sumarDias } from '@/domai
 import { CONSENTIMIENTO_PAPEL, VERSION_POLITICA_PRIVACIDAD } from '@/domain/privacidad';
 import {
   caducidadRecuperacion, categoriasPermitidasRecuperacion, clasificarCancelacion, evaluarReserva, generarClases,
-  generarReservasAutomaticas, listaEsperaCerrada, motivoNoCambio, ordenListaEspera, plazasLibres, puedeCancelarCliente, puedeGenerarRecuperacion, caducarVencidas,
+  generarReservasAutomaticas, libreCancelaConRecuperacion, listaEsperaCerrada, motivoNoCambio, ordenListaEspera, plazasLibres, puedeCancelarCliente, puedeGenerarRecuperacion, caducarVencidas,
 } from '@/domain/rules';
 import { indexar, nuevoId, type Db } from './db';
 import { cobrosDeRenovacion } from '@/domain/renovaciones';
@@ -124,7 +124,8 @@ export function reservar(ctx: Ctx, args: { claseId: Id; clienteId?: Id }): Resul
     ahora, config: db.config, contrato, tarifa, clase, actividad,
     reservasCliente: db.reservas.filter((r) => r.clienteId === clienteId),
     reservasClase: db.reservas.filter((r) => r.claseId === clase.id),
-    recuperaciones, clasesPorId: indexar(db.clases), actividadesPorId: indexar(db.actividades),
+    recuperaciones, recuperacionesTodas: db.recuperaciones.filter((r) => r.clienteId === clienteId),
+    clasesPorId: indexar(db.clases), actividadesPorId: indexar(db.actividades),
     paraElCentro: sesion.tipo === 'TRABAJADOR',
   });
   if (!ev.ok) return fallo(ev.motivo);
@@ -158,7 +159,7 @@ function anularRecuperacionMismaClase(db: Db, clienteId: Id, claseId: Id): Db {
 }
 
 /** Cancelación por el cliente (o por un trabajador en su nombre): clasifica y genera recuperación si procede. */
-export function cancelarReserva(ctx: Ctx, args: { reservaId: Id; forzarRecuperable?: boolean }): Resultado<{ recuperable: boolean }> {
+export function cancelarReserva(ctx: Ctx, args: { reservaId: Id; forzarRecuperable?: boolean }): Resultado<{ recuperable: boolean; recuperacion: boolean }> {
   const { db, sesion, ahora } = ctx;
   const reserva = db.reservas.find((r) => r.id === args.reservaId);
   if (!reserva) return fallo('La reserva no existe.');
@@ -187,6 +188,7 @@ export function cancelarReserva(ctx: Ctx, args: { reservaId: Id; forzarRecuperab
   const actividad = db.actividades.find((a) => a.id === clase.actividadId)!;
   const contrato = reserva.contratoId ? db.contratos.find((c) => c.id === reserva.contratoId) ?? null : null;
   const tarifa = contrato ? db.tarifas.find((t) => t.id === contrato.tarifaId) ?? null : null;
+  let recuperacion = false;
 
   if (recuperable) {
     if (reserva.origen === 'RECUPERACION' && reserva.recuperacionUsadaId) {
@@ -197,7 +199,9 @@ export function cancelarReserva(ctx: Ctx, args: { reservaId: Id; forzarRecuperab
       nuevo = { ...nuevo, contratos: nuevo.contratos.map((c) => (c.id === contrato.id ? { ...c, sesionesRestantes: (c.sesionesRestantes ?? 0) + 1 } : c)) };
     } else if (reserva.origen !== 'CLASE_SUELTA') {
       const pendientes = db.recuperaciones.filter((r) => r.clienteId === reserva.clienteId && r.estado === 'DISPONIBLE').length;
-      if (puedeGenerarRecuperacion(tarifa, pendientes)) {
+      // 0053: en turno libre la clase vuelve a su mes; solo se da recuperación si ya no da tiempo a usarla (últimos 7 días).
+      const libre = contrato?.modalidad === 'LIBRE' && tarifa?.tipo === 'RECURRENTE';
+      if (puedeGenerarRecuperacion(tarifa, pendientes) && (!libre || libreCancelaConRecuperacion(clase.fecha, aISODate(ahora)))) {
         const rec: Recuperacion = {
           id: nuevoId('rec'), clienteId: reserva.clienteId, contratoId: contrato?.id ?? null, reservaOrigenId: reserva.id,
           categoriaOrigen: actividad.categoria, categoriasPermitidas: categoriasPermitidasRecuperacion(actividad.categoria, tarifa),
@@ -205,6 +209,7 @@ export function cancelarReserva(ctx: Ctx, args: { reservaId: Id; forzarRecuperab
           usadaEnReservaId: null, creadaEl: ahora.toISOString(), creadaPor: sesion.userId, nota: '',
         };
         nuevo = { ...nuevo, recuperaciones: [...nuevo.recuperaciones, rec] };
+        recuperacion = true;
       }
     }
   }
@@ -213,7 +218,7 @@ export function cancelarReserva(ctx: Ctx, args: { reservaId: Id; forzarRecuperab
   nuevo = retenerPlaza(nuevo, sesion, ahora, clase.id);
   // 0021: la plaza que se libera puede ser para alguien de la lista de espera.
   nuevo = promoverListaEspera(nuevo, sesion, ahora, clase.id);
-  return ok(nuevo, { recuperable });
+  return ok(nuevo, { recuperable, recuperacion });
 }
 
 // ---------------------------------------------------------------------------
@@ -266,6 +271,7 @@ export function apuntarListaEspera(ctx: Ctx, args: { claseId: Id; reservaCambioI
       ahora, config: db.config, contrato, tarifa, clase: { ...clase, ocupadas: 0 }, actividad,
       reservasCliente: db.reservas.filter((r) => r.clienteId === clienteId), reservasClase: [],
       recuperaciones: db.recuperaciones.filter((r) => r.clienteId === clienteId && r.estado === 'DISPONIBLE' && r.caducaEl >= hoy),
+      recuperacionesTodas: db.recuperaciones.filter((r) => r.clienteId === clienteId),
       clasesPorId: indexar(db.clases), actividadesPorId: indexar(db.actividades),
     });
     if (!ev.ok) return fallo(ev.motivo);

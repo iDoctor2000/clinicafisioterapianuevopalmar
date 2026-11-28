@@ -67,8 +67,8 @@ const impl: Impl = {
   },
 
   async cancelarReserva(args) {
-    const r = await rpc<{ recuperable: boolean }>('cancelar_reserva', { p_reserva_id: args.reservaId, p_forzar_recuperable: args.forzarRecuperable === true });
-    return () => ({ recuperable: r.recuperable === true });
+    const r = await rpc<{ recuperable: boolean; recuperacion_id: string | null }>('cancelar_reserva', { p_reserva_id: args.reservaId, p_forzar_recuperable: args.forzarRecuperable === true });
+    return () => ({ recuperable: r.recuperable === true, recuperacion: r.recuperacion_id != null });
   },
 
   async anadirAlumno(args, sesion) {

@@ -9,7 +9,7 @@ import type {
   Tarifa,
 } from '../types';
 import { CATEGORIA_LABEL } from '../types';
-import { esPasada, estaEntre, mismaSemana, sumarDias } from '../fechas';
+import { diasEntre, esPasada, estaEntre, mismaSemana, sumarDias } from '../fechas';
 
 export function plazasOcupadas(claseId: string, reservas: Pick<Reserva, 'claseId' | 'estado'>[]): number {
   return reservas.filter((r) => r.claseId === claseId && r.estado === 'RESERVADA').length;
@@ -60,6 +60,78 @@ export function cupoConsumidoEnSemana(
   }).length;
 }
 
+// ---------------------------------------------------------------------------
+// Turno libre por meses (0053): las clases de la tarifa se reparten en el mes como quiera el alumno.
+// ---------------------------------------------------------------------------
+
+/** Semanas que se cuentan por mes: 2 clases por semana = 8 al mes. */
+export const SEMANAS_POR_MES = 4;
+/** Si al cancelar a tiempo quedan menos de estos días del mes de la clase, se da recuperación (ya no le da tiempo a usarla). */
+export const DIAS_FIN_DE_MES_RECUPERACION = 7;
+
+const NOMBRE_MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** "noviembre" */
+export function nombreDelMes(fecha: string): string {
+  return NOMBRE_MES[Number(fecha.slice(5, 7)) - 1];
+}
+
+/** Primer y último día del mes de una fecha (AAAA-MM-DD). */
+export function limitesDelMes(fecha: string): { desde: string; hasta: string; dias: number } {
+  const [a, m] = fecha.split('-').map(Number);
+  const dias = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const mm = String(m).padStart(2, '0');
+  return { desde: `${a}-${mm}-01`, hasta: `${a}-${mm}-${String(dias).padStart(2, '0')}`, dias };
+}
+
+/**
+ * Clases del mes para un cupo semanal: semanales × 4. Si el contrato no cubre el mes entero
+ * (empieza o termina a mitad), la parte proporcional a los días que cubre, redondeada (mínimo 1).
+ */
+export function cupoMensual(sesionesSemana: number, contrato: Pick<Contrato, 'fechaInicio' | 'fechaFin'>, fecha: string): number {
+  const mes = limitesDelMes(fecha);
+  const desde = contrato.fechaInicio > mes.desde ? contrato.fechaInicio : mes.desde;
+  const hasta = contrato.fechaFin < mes.hasta ? contrato.fechaFin : mes.hasta;
+  if (desde > hasta) return 0;
+  const total = sesionesSemana * SEMANAS_POR_MES;
+  const cubiertos = diasEntre(desde, hasta).length;
+  if (cubiertos >= mes.dias) return total;
+  return Math.max(1, Math.round((total * cubiertos) / mes.dias));
+}
+
+/**
+ * Reservas del contrato que gastan clases del mes de la fecha (categoría null = todas). Siempre "estricto":
+ * una cancelación que dio recuperación también cuenta (la clase está en la recuperación, no se da dos veces).
+ */
+export function cupoConsumidoEnMes(
+  contrato: Pick<Contrato, 'id'>,
+  categoria: Categoria | null,
+  fecha: string,
+  reservas: Reserva[],
+  clasesPorId: Map<string, Clase>,
+  actividadesPorId: Map<string, Actividad>,
+  recuperaciones: Pick<Recuperacion, 'reservaOrigenId'>[],
+): number {
+  const conRecuperacion = new Set(recuperaciones.map((x) => x.reservaOrigenId).filter((x): x is string => x != null));
+  const mes = fecha.slice(0, 7);
+  return reservas.filter((r) => {
+    if (r.contratoId !== contrato.id) return false;
+    if (!consumeCupo(r) && !(r.origen !== 'RECUPERACION' && conRecuperacion.has(r.id))) return false;
+    const c = clasesPorId.get(r.claseId);
+    if (!c || c.fecha.slice(0, 7) !== mes) return false;
+    return categoria == null || actividadesPorId.get(c.actividadId)?.categoria === categoria;
+  }).length;
+}
+
+/**
+ * ¿Da recuperación cancelar a tiempo una clase de turno libre? Solo si quedan menos de 7 días de su mes:
+ * si no, la clase simplemente vuelve a su mes y puede reservar otra.
+ */
+export function libreCancelaConRecuperacion(fechaClase: string, hoyISO: string): boolean {
+  const { hasta } = limitesDelMes(fechaClase);
+  return diasEntre(hoyISO, hasta).length <= DIAS_FIN_DE_MES_RECUPERACION;
+}
+
 export type ViaReserva =
   | { via: 'CUPO_SEMANAL' }
   | { via: 'BONO' }
@@ -95,6 +167,11 @@ export interface ContextoReserva {
   /** Todas las reservas de la clase (para plazas). */
   reservasClase: Pick<Reserva, 'claseId' | 'estado'>[];
   recuperaciones: Recuperacion[];
+  /**
+   * Todas las recuperaciones del cliente, también usadas o caducadas: para saber qué cancelaciones dieron recuperación
+   * (y por tanto siguen gastando su clase). Si falta, se usan `recuperaciones`.
+   */
+  recuperacionesTodas?: Pick<Recuperacion, 'reservaOrigenId'>[];
   clasesPorId: Map<string, Clase>;
   actividadesPorId: Map<string, Actividad>;
   /** true cuando reserva el personal: puede usar las plazas retenidas por el equipo (0039). */
@@ -177,14 +254,24 @@ export function evaluarReserva(ctx: ContextoReserva): EvaluacionReserva {
     if (fijo && clase.plantillaId != null && contrato.franjasFijas.some((f) => f.plantillaId === clase.plantillaId)) {
       return { ok: true, via: 'CUPO_SEMANAL', mensaje: 'Es tu clase habitual.' };
     }
+    if (!fijo) {
+      // 0053: turno libre, por meses: las clases del mes se reparten como quiera (sin tope por semana).
+      const mes = nombreDelMes(clase.fecha);
+      const limiteMes = cupoMensual(limite, contrato, clase.fecha);
+      const usadasMes = cupoConsumidoEnMes(contrato, categoriaCupo, clase.fecha, ctx.reservasCliente, ctx.clasesPorId, ctx.actividadesPorId, ctx.recuperacionesTodas ?? ctx.recuperaciones);
+      if (usadasMes < limiteMes) {
+        return { ok: true, via: 'CUPO_SEMANAL', mensaje: `Clase ${usadasMes + 1} de ${limiteMes} de ${mes}${tambien ? ' (a cambio de una de las tuyas)' : ''}.` };
+      }
+      if (recuperacion) return { ok: true, via: 'RECUPERACION', recuperacionId: recuperacion.id, mensaje: 'Mes completo: se utilizará una recuperación.' };
+      return bloqueo('CUPO_AGOTADO', `Ya tienes las ${limiteMes} clases de ${mes}.`);
+    }
     // 0034: con horario fijo, fuera de su franja solo si esa semana no tiene su clase ni recuperación por ella.
-    const usadas = cupoConsumidoEnSemana(contrato, categoriaCupo, clase.fecha, ctx.reservasCliente, ctx.clasesPorId, ctx.actividadesPorId, fijo ? { recuperaciones: ctx.recuperaciones } : null);
+    const usadas = cupoConsumidoEnSemana(contrato, categoriaCupo, clase.fecha, ctx.reservasCliente, ctx.clasesPorId, ctx.actividadesPorId, { recuperaciones: ctx.recuperacionesTodas ?? ctx.recuperaciones });
     if (usadas < limite) {
-      return { ok: true, via: 'CUPO_SEMANAL', mensaje: fijo ? 'A cambio de tu clase habitual de esta semana.' : tambien ? `Clase ${usadas + 1} de ${limite} de esta semana (a cambio de una de las tuyas).` : `Clase ${usadas + 1} de ${limite} de esta semana.` };
+      return { ok: true, via: 'CUPO_SEMANAL', mensaje: 'A cambio de tu clase habitual de esta semana.' };
     }
     if (recuperacion) return { ok: true, via: 'RECUPERACION', recuperacionId: recuperacion.id, mensaje: 'Semana completa: se utilizará una recuperación.' };
-    if (fijo) return bloqueo('HORARIO_FIJO', 'Tienes horario fijo y esta semana ya tienes tu clase. Para asistir a otra necesitas una recuperación disponible.');
-    return bloqueo('CUPO_AGOTADO', `Ya tienes las ${limite} clases de esta semana.`);
+    return bloqueo('HORARIO_FIJO', 'Tienes horario fijo y esta semana ya tienes tu clase. Para asistir a otra necesitas una recuperación disponible.');
   }
 
   // CLASE_SUELTA: solo la introduce el personal.
