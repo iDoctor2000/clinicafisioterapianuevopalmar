@@ -212,3 +212,24 @@ describe('0053 · cupo del mes y cancelaciones en turno libre', () => {
     expect(r.ok && r.mensaje).toBe('Clase 1 de 4 de octubre.');
   });
 });
+
+describe('0054 · una clase cambiada cuenta en la semana (o el mes) de la original', () => {
+  it('horario fijo: la semana que deja sigue gastada y la semana a la que va no gasta de más', () => {
+    const fijo = contrato({ modalidad: 'FIJO', franjasFijas: [{ plantillaId: 'p-mar-18' }] });
+    const dir1 = { ...tarifaDir2, cupos: [{ categoria: 'DIRIGIDA' as const, sesionesSemana: 1 }] };
+    // Su clase del martes 13 se cambió por una del jueves 8 (semana anterior): la nueva cuenta el 13.
+    const original = clase({ id: 'k13', fecha: '2026-10-13' });
+    const nueva = clase({ id: 'k8', plantillaId: 'p-jue-18', fecha: '2026-10-08' });
+    const clasesPorId = new Map([[original.id, original], [nueva.id, nueva]]);
+    const reservas = [
+      reserva({ id: 'r13', claseId: 'k13', origen: 'AUTOMATICA', estado: 'CANCELADA_RECUPERABLE' }),
+      reserva({ id: 'r8', claseId: 'k8', origen: 'CLIENTE', cuentaEn: '2026-10-13' }),
+    ];
+    // Semana del 12: otra clase fuera de su franja → no "a cambio" (sigue gastada).
+    const semana12 = evaluarReserva(ctx({ contrato: fijo, tarifa: dir1, clase: clase({ id: 'k14', plantillaId: 'p-mie-18', fecha: '2026-10-14' }), clasesPorId, reservasCliente: reservas }));
+    expect(!semana12.ok && semana12.codigo).toBe('HORARIO_FIJO');
+    // Semana del 5: la cambiada (jueves 8) no cuenta ahí; no tiene otra esa semana → otra vale a cambio.
+    const semana5 = evaluarReserva(ctx({ contrato: fijo, tarifa: dir1, clase: clase({ id: 'k9', plantillaId: 'p-vie-18', fecha: '2026-10-09' }), clasesPorId, reservasCliente: reservas }));
+    expect(semana5.ok && semana5.via).toBe('CUPO_SEMANAL');
+  });
+});

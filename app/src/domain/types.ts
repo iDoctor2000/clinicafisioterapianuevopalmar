@@ -345,6 +345,11 @@ export interface Reserva {
   canceladaPor: Id | null;
   /** 0050: entró sola desde la lista de espera de su clase fija: cancelarla nunca le hace perder la clase. */
   cancelacionLibre?: boolean;
+  /**
+   * 0054: viene de cambiar otra clase suya por esta. Cuenta en la semana (o el mes) de la clase original, no en la
+   * suya: así cambiar una clase nunca da una de más. Ausente = cuenta en la fecha de su clase.
+   */
+  cuentaEn?: ISODate | null;
 }
 
 export type EstadoRecuperacion = 'DISPONIBLE' | 'USADA' | 'CADUCADA';

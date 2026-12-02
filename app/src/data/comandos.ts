@@ -230,6 +230,67 @@ function listaDeClase(db: Db, claseId: Id): EntradaListaEspera[] {
   return db.listaEspera.filter((e) => e.claseId === claseId).sort(ordenListaEspera);
 }
 
+/**
+ * Cambia una reserva por otra clase (lista de espera "a cambio", 0022; o el cambio directo de una clase fija, 0054).
+ * La antigua queda cancelada en su clase (sin recuperación: la clase se cambia, no se pierde; y así el mantenimiento
+ * no la vuelve a apuntar allí) y se crea una nueva con los mismos derechos, que cuenta en la semana (o el mes) de la
+ * original (0054). No comprueba nada: eso lo hace quien llama (motivoNoCambio y plazas).
+ */
+function aplicarCambio(db: Db, ahora: Date, reserva: Reserva, clase: Clase, actor: Id): { db: Db; nueva: Reserva } {
+  const origen = db.clases.find((c) => c.id === reserva.claseId)!;
+  const nueva: Reserva = {
+    id: nuevoId('res'), claseId: clase.id, clienteId: reserva.clienteId, contratoId: reserva.contratoId,
+    origen: reserva.origen === 'AUTOMATICA' || reserva.origen === 'MANUAL' ? 'CLIENTE' : reserva.origen, estado: 'RESERVADA', asistencia: 'PENDIENTE',
+    recuperacionUsadaId: reserva.recuperacionUsadaId, creadaEl: ahora.toISOString(), creadaPor: actor, canceladaEl: null, canceladaPor: null,
+    cuentaEn: reserva.cuentaEn ?? origen.fecha,
+  };
+  return {
+    nueva,
+    db: {
+      ...db,
+      reservas: db.reservas.map((r) => (r.id === reserva.id ? { ...r, estado: 'CANCELADA_RECUPERABLE' as const, canceladaEl: ahora.toISOString(), canceladaPor: actor, recuperacionUsadaId: null } : r)).concat(nueva),
+      recuperaciones: reserva.recuperacionUsadaId ? db.recuperaciones.map((x) => (x.id === reserva.recuperacionUsadaId ? { ...x, usadaEnReservaId: nueva.id } : x)) : db.recuperaciones,
+    },
+  };
+}
+
+/** Códigos de evaluarReserva que impiden también un cambio (la clase no está disponible para el alumno). */
+const BLOQUEAN_CAMBIO = new Set(['CLASE_CANCELADA', 'SIN_PUBLICAR', 'CLASE_PASADA', 'YA_RESERVADA', 'SIN_PLAZAS', 'FUERA_VENTANA']);
+
+/**
+ * 0054: un alumno de horario fijo cambia una de sus próximas clases por otra con plaza (por ejemplo, ir 3 días
+ * esta semana porque la siguiente no puede). Su clase se cancela sin recuperación y pasa a la nueva, que cuenta en la
+ * semana de la original. Mismas condiciones que el cambio de la lista de espera.
+ */
+export function cambiarReserva(ctx: Ctx, args: { reservaId: Id; claseId: Id }): Resultado<Reserva> {
+  const { db, sesion, ahora } = ctx;
+  if (sesion.tipo !== 'CLIENTE') return fallo('Solo el alumno puede cambiar sus clases desde aquí.');
+  const reserva = db.reservas.find((r) => r.id === args.reservaId && r.clienteId === sesion.clienteId);
+  if (!reserva) return fallo('La reserva que quieres cambiar no es tuya.');
+  const clase = db.clases.find((c) => c.id === args.claseId);
+  if (!clase) return fallo('La clase no existe.');
+  const contrato = reserva.contratoId ? db.contratos.find((c) => c.id === reserva.contratoId) ?? null : null;
+  if (contrato?.modalidad !== 'FIJO') return fallo('Cambiar una clase por otra es para el horario fijo. En turno libre, cancela tu clase y reserva otra.');
+  const motivo = motivoNoCambio(contextoCambio(db, ahora, reserva, clase));
+  if (motivo) return fallo(motivo);
+  const actividad = db.actividades.find((a) => a.id === clase.actividadId)!;
+  const hoy = aISODate(ahora);
+  const ev = evaluarReserva({
+    ahora, config: db.config, contrato, tarifa: db.tarifas.find((t) => t.id === contrato.tarifaId) ?? null, clase, actividad,
+    reservasCliente: db.reservas.filter((r) => r.clienteId === sesion.clienteId), reservasClase: db.reservas.filter((r) => r.claseId === clase.id),
+    recuperaciones: db.recuperaciones.filter((r) => r.clienteId === sesion.clienteId && r.estado === 'DISPONIBLE' && r.caducaEl >= hoy),
+    recuperacionesTodas: db.recuperaciones.filter((r) => r.clienteId === sesion.clienteId),
+    clasesPorId: indexar(db.clases), actividadesPorId: indexar(db.actividades),
+  });
+  if (!ev.ok && BLOQUEAN_CAMBIO.has(ev.codigo)) return fallo(ev.motivo);
+  const origen = db.clases.find((c) => c.id === reserva.claseId)!;
+  const hecho = aplicarCambio(db, ahora, reserva, clase, sesion.userId);
+  let nuevo = auditar(hecho.db, sesion, ahora, 'CAMBIAR_RESERVA', 'reserva', hecho.nueva.id, `${nombreCliente(db, sesion.clienteId)} cambia ${descClase(db, origen)} por ${descClase(db, clase)}`);
+  // La plaza que deja en su clase puede ser para alguien de la lista de espera.
+  nuevo = promoverListaEspera(nuevo, sesion, ahora, origen.id);
+  return ok(nuevo, hecho.nueva);
+}
+
 function contextoCambio(db: Db, ahora: Date, reserva: Reserva | null, claseDestino: Clase) {
   const claseOrigen = reserva ? db.clases.find((c) => c.id === reserva.claseId) ?? null : null;
   return {
@@ -383,17 +444,7 @@ function promoverListaEspera(db: Db, sesion: Sesion, ahora: Date, claseId: Id): 
       motivo = motivoNoCambio(contextoCambio(nuevo, ahora, reserva, clase));
       if (!motivo && reserva) {
         const origen = nuevo.clases.find((c) => c.id === reserva.claseId)!;
-        // 0022: la antigua queda cancelada en su clase (así el mantenimiento no la vuelve a apuntar allí) y se crea una nueva aquí.
-        const nueva: Reserva = {
-          id: nuevoId('res'), claseId: clase.id, clienteId: e.clienteId, contratoId: reserva.contratoId,
-          origen: reserva.origen === 'AUTOMATICA' || reserva.origen === 'MANUAL' ? 'CLIENTE' : reserva.origen, estado: 'RESERVADA', asistencia: 'PENDIENTE',
-          recuperacionUsadaId: reserva.recuperacionUsadaId, creadaEl: ahora.toISOString(), creadaPor: 'sistema', canceladaEl: null, canceladaPor: null,
-        };
-        nuevo = {
-          ...nuevo,
-          reservas: nuevo.reservas.map((r) => (r.id === reserva.id ? { ...r, estado: 'CANCELADA_RECUPERABLE' as const, canceladaEl: ahora.toISOString(), canceladaPor: 'sistema', recuperacionUsadaId: null } : r)).concat(nueva),
-          recuperaciones: reserva.recuperacionUsadaId ? nuevo.recuperaciones.map((x) => (x.id === reserva.recuperacionUsadaId ? { ...x, usadaEnReservaId: nueva.id } : x)) : nuevo.recuperaciones,
-        };
+        nuevo = aplicarCambio(nuevo, ahora, reserva, clase, 'sistema').db;
         via = 'CAMBIO';
         cuerpo = `Se ha liberado una plaza y te hemos apuntado desde la lista de espera. Tu clase del ${origen.fecha.slice(8, 10)}/${origen.fecha.slice(5, 7)} a las ${origen.horaInicio} queda cambiada por esta.`;
         // La plaza que deja en su clase antigua puede ser para otro.

@@ -156,6 +156,8 @@ const despuesDe: { [K in NombreComando]?: (args: ArgsComando<K>, valor: ValorCom
   // Acciones que pueden liberar una plaza: si alguien entra desde la lista de espera, la base de
   // datos deja su aviso pendiente y aquí se manda por push (0021).
   cancelarReserva: () => { void enviarPushPendientes(); },
+  // 0054: la plaza que deja al cambiar su clase puede ser para alguien de la lista de espera.
+  cambiarReserva: () => { void enviarPushPendientes(); },
   quitarAlumno: () => { void enviarPushPendientes(); },
   guardarPlantilla: () => { void enviarPushPendientes(); },
   eliminarPlantilla: () => { void enviarPushPendientes(); },

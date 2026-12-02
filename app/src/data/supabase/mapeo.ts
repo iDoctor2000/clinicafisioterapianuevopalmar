@@ -128,6 +128,8 @@ export interface FilaReserva {
   cancelado_el: string | null; cancelado_por: string | null;
   /** 0050 (ausente antes de esa migración). */
   cancelacion_libre?: boolean | null;
+  /** 0054 (ausente antes de esa migración). */
+  cuenta_en?: string | null;
 }
 
 export interface FilaRecuperacion {
@@ -451,6 +453,7 @@ export function aReserva(f: FilaReserva): Reserva {
     recuperacionUsadaId: f.recuperacion_usada_id, creadaEl: aInstante(f.creado_el), creadaPor: actor(f.creado_por),
     canceladaEl: aInstanteONull(f.cancelado_el), canceladaPor: f.cancelado_por,
     ...(f.cancelacion_libre ? { cancelacionLibre: true } : {}),
+    ...(f.cuenta_en ? { cuentaEn: aFecha(f.cuenta_en) } : {}),
   };
 }
 
