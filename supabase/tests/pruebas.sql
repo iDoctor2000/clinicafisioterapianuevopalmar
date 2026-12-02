@@ -249,6 +249,7 @@ with x as (
   values (pruebas.id('act_suelo'), (public._ahora_local() - interval '10 minutes')::date,
           date_trunc('minute', public._ahora_local() - interval '10 minutes')::time, 5, true, pruebas.id('tra_ana')) returning id
 ) select pruebas.guardar('cl_pasada', id::text) from x;
+select pruebas.guardar('nrec_a8', (select count(*)::text from public.recuperaciones where cliente_id = pruebas.id('cliente_a')));
 select pruebas.como('a');
 do $$
 declare r jsonb; v_fecha date; v_esperado int;
@@ -258,7 +259,7 @@ begin
   r := public.cancelar_reserva((r->>'reserva_id')::uuid);
   assert not (r->>'recuperable')::boolean and r->>'estado' = 'CANCELADA_NO_RECUPERABLE', r::text;
   assert (r->>'minutos_antelacion')::int between 0 and 59, 'minutos de antelación';
-  assert (select count(*) from public.recuperaciones where cliente_id = pruebas.id('cliente_a')) = 1, 'no debe crear recuperación';
+  assert (select count(*) from public.recuperaciones where cliente_id = pruebas.id('cliente_a')) = current_setting('pruebas.nrec_a8')::int, 'no debe crear recuperación';
   -- Cupo consumido en la semana de esa clase: la no recuperable cuenta (más las de la semana de pruebas si coincide)
   select fecha into v_fecha from public.clases where id = pruebas.id('cl_pronto');
   v_esperado := 1 + case when public._inicio_semana(v_fecha) = pruebas.fecha('lunes') then 2 else 0 end;
@@ -2142,7 +2143,7 @@ begin
   r := public._evaluar_reserva(pruebas.id('cl_rf_jue'), pruebas.id('cliente_rf'));
   assert (r->>'ok')::boolean and r->>'via' = 'CUPO_SEMANAL' and r->>'mensaje' like 'A cambio%', format('sin su clase esa semana, a cambio (%s)', r);
 end $$;
--- Turno libre con la misma tarifa: dos clases a la semana, de Reformer o dirigidas, no tres.
+-- Turno libre con la misma tarifa (0053, por meses): de Reformer o dirigidas, hasta las de su mes, sin tope por semana.
 select pruebas.sistema();
 update public.contratos set modalidad = 'LIBRE' where id = pruebas.id('con_rf');
 delete from public.contrato_franjas where contrato_id = pruebas.id('con_rf');
@@ -2157,7 +2158,14 @@ begin
   perform public.reservar(pruebas.id('cl_rf_mar'));
   perform public.reservar(pruebas.id('cl_rf_lun'));
   r := public._evaluar_reserva(pruebas.id('cl_rf_jue'), pruebas.id('cliente_rf'));
-  assert (r->>'ok')::boolean = false and r->>'codigo' = 'CUPO_AGOTADO', format('tercera no (%s)', r);
+  -- La tercera de la semana vale si a su mes le quedan clases (las de la semana × 4, o la parte proporcional).
+  if public._cupo_consumido_en_mes(pruebas.id('con_rf'), null, (select fecha from public.clases where id = pruebas.id('cl_rf_jue')))
+     < (select public._cupo_mensual(2, k.fecha_inicio, k.fecha_fin, (select fecha from public.clases where id = pruebas.id('cl_rf_jue')))
+          from public.contratos k where k.id = pruebas.id('con_rf')) then
+    assert (r->>'ok')::boolean and r->>'via' = 'CUPO_SEMANAL' and r->>'mensaje' like 'Clase % de % de %', format('tercera de la semana, del mes (%s)', r);
+  else
+    assert (r->>'ok')::boolean = false and r->>'codigo' = 'CUPO_AGOTADO', format('mes completo (%s)', r);
+  end if;
 end $$;
 -- Al revés no: la alumna de dirigidas (cliente_a) sigue sin poder reservar Reformer.
 select pruebas.como('a');
@@ -3346,6 +3354,87 @@ do $$ begin
 end $$;
 -- El horario fijo no cambia: B sigue sin poder ir a otra clase sin recuperación (ver bloque 5).
 update public.config_centro set dias_ventana_reserva = current_setting('pruebas.ventana_61')::int;
+
+\echo '== 62. Horario fijo: cambiar una clase por otra con plaza en un paso; la nueva cuenta en la semana de la original (0054)'
+select pruebas.sistema();
+-- Origen: una clase fija de B de la semana siguiente a la del lunes (con antelación de sobra).
+select pruebas.guardar('r62_origen', (select r.id::text from public.reservas r join public.clases c on c.id = r.clase_id
+  where r.cliente_id = pruebas.id('cliente_b') and r.contrato_id = pruebas.id('con_b') and r.estado = 'RESERVADA' and c.estado = 'PROGRAMADA'
+    and c.fecha >= pruebas.fecha('lunes') + 7 order by c.fecha, c.hora_inicio limit 1));
+select pruebas.guardar('f62_origen', (select c.fecha::text from public.reservas r join public.clases c on c.id = r.clase_id where r.id = pruebas.id('r62_origen')));
+-- Destino: una de dirigidas de la semana del lunes, con plaza, publicada, que no sea suya y que aún no haya empezado.
+select pruebas.guardar('c62_destino', (select c.id::text from public.clases c join public.actividades a on a.id = c.actividad_id
+  where a.categoria = 'DIRIGIDA' and c.estado = 'PROGRAMADA' and c.publicada and c.fecha between pruebas.fecha('lunes') and pruebas.fecha('lunes') + 6
+    and (c.fecha + c.hora_inicio) > public._ahora_local() + interval '1 day'
+    and c.plazas - coalesce(c.plazas_retenidas, 0) > (select count(*) from public.reservas x where x.clase_id = c.id and x.estado = 'RESERVADA')
+    and not exists (select 1 from public.reservas x where x.clase_id = c.id and x.cliente_id = pruebas.id('cliente_b'))
+  order by c.fecha, c.hora_inicio limit 1));
+select pruebas.guardar('f62_destino', (select fecha::text from public.clases where id = pruebas.id('c62_destino')));
+select pruebas.guardar('n62_origen', public._cupo_consumido_en_semana(pruebas.id('con_b'), null, pruebas.fecha('f62_origen'), true)::text);
+select pruebas.guardar('n62_destino', public._cupo_consumido_en_semana(pruebas.id('con_b'), null, pruebas.fecha('f62_destino'), true)::text);
+select pruebas.guardar('nrec_62', (select count(*)::text from public.recuperaciones where cliente_id = pruebas.id('cliente_b')));
+-- Una de Reformer (otra categoría) para el error.
+select pruebas.guardar('c62_reformer', (select c.id::text from public.clases c join public.actividades a on a.id = c.actividad_id
+  where a.categoria = 'REFORMER' and c.estado = 'PROGRAMADA' and c.fecha between public._hoy() + 2 and public._hoy() + 13 order by c.fecha limit 1));
+begin;
+set local role authenticated;
+-- Turno libre (A) no: cancela y reserva otra.
+select pruebas.como('a');
+select pruebas.espera_error(format('select public.cambiar_reserva(%L, %L)', pruebas.id('r62_origen'), pruebas.id('c62_destino')), 'La reserva que quieres cambiar no es tuya.');
+select pruebas.espera_error(format('select public.cambiar_reserva(%L, %L)', pruebas.id('res_mie'), pruebas.id('c62_destino')), 'Cambiar una clase por otra es para el horario fijo%');
+select pruebas.como('b');
+select pruebas.espera_error(format('select public.cambiar_reserva(%L, %L)', pruebas.id('r62_origen'), pruebas.id('c62_reformer')), 'No se puede cambiar una clase de %');
+do $$
+declare r jsonb; v_nueva public.reservas%rowtype;
+begin
+  r := public.cambiar_reserva(pruebas.id('r62_origen'), pruebas.id('c62_destino'));
+  perform pruebas.guardar('r62_nueva', r->>'reserva_id');
+  select * into v_nueva from public.reservas where id = (r->>'reserva_id')::uuid;
+  assert v_nueva.clase_id = pruebas.id('c62_destino') and v_nueva.estado = 'RESERVADA' and v_nueva.contrato_id = pruebas.id('con_b'), 'apuntada en la nueva';
+  assert v_nueva.origen = 'CLIENTE' and v_nueva.cuenta_en = pruebas.fecha('f62_origen'), 'cuenta en la fecha de la original';
+  assert (select estado from public.reservas where id = pruebas.id('r62_origen')) = 'CANCELADA_RECUPERABLE', 'la original, cancelada';
+  assert (select count(*) from public.recuperaciones where cliente_id = pruebas.id('cliente_b')) = current_setting('pruebas.nrec_62')::int, 'sin recuperación: es un cambio';
+end $$;
+-- Ya está en esa clase; y la original ya no se puede volver a cambiar.
+select pruebas.espera_error(format('select public.cambiar_reserva(%L, %L)', pruebas.id('r62_origen'), pruebas.id('c62_destino')), 'La reserva que quieres cambiar ya está cancelada.');
+commit;
+select pruebas.sistema();
+do $$ begin
+  -- Lo gastado en cada semana no cambia: cambiar nunca da una clase de más.
+  assert public._cupo_consumido_en_semana(pruebas.id('con_b'), null, pruebas.fecha('f62_origen'), true) = current_setting('pruebas.n62_origen')::int, 'la semana que deja sigue igual de gastada';
+  assert public._cupo_consumido_en_semana(pruebas.id('con_b'), null, pruebas.fecha('f62_destino'), true) = current_setting('pruebas.n62_destino')::int, 'la semana a la que va no gasta de más';
+  assert exists (select 1 from public.auditoria where accion = 'CAMBIAR_RESERVA' and entidad_id = current_setting('pruebas.r62_nueva')), 'queda en el registro';
+end $$;
+-- El mantenimiento nocturno no le vuelve a apuntar a la clase que dejó.
+select pruebas.sistema();
+select public.mantenimiento_diario();
+do $$ begin
+  assert not exists (select 1 from public.reservas where clase_id = (select clase_id from public.reservas where id = pruebas.id('r62_origen'))
+                        and cliente_id = pruebas.id('cliente_b') and estado = 'RESERVADA'), 'no vuelve a la clase que dejó';
+end $$;
+-- Sin plaza no hay cambio (lleno la clase de destino con plazas = ocupadas).
+do $$
+declare v_clase uuid; v_res uuid;
+begin
+  select r.id, c.id into v_res, v_clase from public.reservas r join public.clases c on c.id = r.clase_id
+   where r.cliente_id = pruebas.id('cliente_b') and r.contrato_id = pruebas.id('con_b') and r.estado = 'RESERVADA' and r.cuenta_en is null
+     and c.fecha >= pruebas.fecha('lunes') + 7 order by c.fecha limit 1;
+  perform pruebas.guardar('r62_otra', v_res::text);
+  select c.id into v_clase from public.clases c join public.actividades a on a.id = c.actividad_id
+   where a.categoria = 'DIRIGIDA' and c.estado = 'PROGRAMADA' and c.fecha between public._hoy() + 2 and public._hoy() + 13
+     and not exists (select 1 from public.reservas x where x.clase_id = c.id and x.cliente_id = pruebas.id('cliente_b'))
+   order by c.fecha desc limit 1;
+  perform pruebas.guardar('c62_llena', v_clase::text);
+  update public.clases set plazas = greatest(1, (select count(*) from public.reservas x where x.clase_id = v_clase and x.estado = 'RESERVADA'))::int where id = v_clase;
+  if (select count(*) from public.reservas x where x.clase_id = v_clase and x.estado = 'RESERVADA') = 0 then
+    insert into public.reservas (clase_id, cliente_id, origen) values (v_clase, pruebas.id('cliente_c'), 'MANUAL');
+  end if;
+end $$;
+begin;
+set local role authenticated;
+select pruebas.como('b');
+select pruebas.espera_error(format('select public.cambiar_reserva(%L, %L)', pruebas.id('r62_otra'), pruebas.id('c62_llena')), 'No quedan plazas libres.');
+commit;
 
 \echo
 \echo '== Todas las comprobaciones han pasado.'

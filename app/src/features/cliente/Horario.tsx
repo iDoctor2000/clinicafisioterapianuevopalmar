@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, DoorClosed, Hourglass, Info, User, Users } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, DoorClosed, Hourglass, Info, Repeat, User, Users } from 'lucide-react';
 import { useStore } from '@/data/store';
 import { recuperacionesDisponiblesDe, vistaClase, type ClaseVista, type ReservaVista } from '@/data/selectores';
 import { CATEGORIA_LABEL } from '@/domain/types';
@@ -227,6 +227,25 @@ function HojaDetalleClase({ vista, ahora, onCerrar, onReservar, onCancelar }: { 
   const [cambioId, setCambioId] = useState<string>(opciones.find((o) => !o.motivo)?.vista.reserva.id ?? '');
   const [enviando, setEnviando] = useState(false);
   const [reservando, setReservando] = useState(false);
+  // 0054: horario fijo con su semana completa y la clase con plaza: cambiar una de sus próximas clases por esta.
+  // Si tiene una recuperación, puede gastarla (reservar) o cambiar una clase y guardarla.
+  const semanaFijaCompleta = !!ev && (ev.ok ? ev.via === 'RECUPERACION' && ev.mensaje.startsWith('Semana completa') : ev.codigo === 'HORARIO_FIJO');
+  const ofrecerCambio = !mia && !espera && semanaFijaCompleta && clase.estado === 'PROGRAMADA' && libres > 0;
+  const opcionesFijo = ofrecerCambio
+    ? opcionesDeCambio(db, cliente.id, clase.id, ahora).filter((o) => db.contratos.find((k) => k.id === o.vista.reserva.contratoId)?.modalidad === 'FIJO').slice(0, 8)
+    : [];
+  const [fijoId, setFijoId] = useState<string>(opcionesFijo.find((o) => !o.motivo)?.vista.reserva.id ?? '');
+  const cambiar = async () => {
+    if (enviando || !fijoId) return;
+    const elegida = opcionesFijo.find((o) => o.vista.reserva.id === fijoId);
+    setEnviando(true);
+    const r = await ejecutar('cambiarReserva', { reservaId: fijoId, claseId: clase.id });
+    setEnviando(false);
+    if (r.ok) {
+      toast.ok(elegida ? `Hecho: tu clase del ${fechaLarga(elegida.vista.clase.fecha)} a las ${elegida.vista.clase.horaInicio} queda cambiada por esta.` : 'Hecho: clase cambiada.');
+      onCerrar();
+    } else toast.error(r.error);
+  };
   const reservarAhora = async () => {
     if (reservando) return;
     setReservando(true);
@@ -280,10 +299,27 @@ function HojaDetalleClase({ vista, ahora, onCerrar, onReservar, onCancelar }: { 
           <Nota tono="ok">{viaTexto}</Nota>
         ) : ev && ev.codigo === 'SIN_PLAZAS' && clase.estado === 'PROGRAMADA' && !ofrecerLista ? (
           <Nota tono="aviso">La clase está completa. La lista de espera se cierra {HORAS_CIERRE_LISTA_ESPERA} horas antes de la clase: si te interesa, pregunta en recepción.</Nota>
+        ) : ofrecerCambio && !ev?.ok && opcionesFijo.some((o) => !o.motivo) ? (
+          <Nota tono="info">Esta semana ya tienes tus clases. Si vas a faltar a otra, puedes cambiarla por esta: elige cuál dejas libre.</Nota>
         ) : ev && !ofrecerLista ? (
           <Nota tono="aviso">{ev.motivo}</Nota>
         ) : null}
       </div>
+
+      {ofrecerCambio && opcionesFijo.some((o) => !o.motivo) && (
+        <div className="mt-4 rounded-2xl bg-sand p-4 space-y-2">
+          <p className="font-semibold flex items-center gap-2"><Repeat className="h-5 w-5 text-beige-600" /> Cambiar una de mis clases por esta</p>
+          <p className="text-sm text-ink-soft leading-snug">{ev?.ok ? 'O, si vas a faltar a otra de tus clases, cámbiala por esta y guardas la recuperación. ' : ''}La clase que elijas se cancela y pasas a esta. No gastas nada ni pierdes nada: es un cambio.</p>
+          <div className="grid gap-1.5" role="radiogroup" aria-label="Clase que cambio">
+            {opcionesFijo.map((o) => (
+              <label key={o.vista.reserva.id} className={cn('flex items-start gap-2 rounded-xl bg-white px-3 py-2 border', o.motivo ? 'opacity-60 border-transparent' : 'cursor-pointer', fijoId === o.vista.reserva.id ? 'border-brand-500' : 'border-transparent')}>
+                <input type="radio" name="cambio-fijo" className="mt-0.5 h-4 w-4 accent-brand-500" disabled={!!o.motivo} checked={fijoId === o.vista.reserva.id} onChange={() => setFijoId(o.vista.reserva.id)} />
+                <span className="text-sm"><span className="font-semibold">{o.vista.actividad.nombre}</span>, {fechaLarga(o.vista.clase.fecha)} a las {o.vista.clase.horaInicio}{o.motivo && <span className="block text-ink-muted">{o.motivo}</span>}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
 
       {ofrecerLista && !espera && (
         <div className="mt-4 rounded-2xl bg-sand p-4 space-y-3">
@@ -327,6 +363,11 @@ function HojaDetalleClase({ vista, ahora, onCerrar, onReservar, onCancelar }: { 
           <Boton variante="secundario" tamano="lg" ancho cargando={enviando} onClick={() => void salir()}>Salir de la lista de espera</Boton>
         ) : ofrecerLista ? (
           <Boton tamano="lg" ancho disabled={!puedeApuntarse} cargando={enviando} onClick={() => void apuntarse()}>Apuntarme a la lista de espera</Boton>
+        ) : ofrecerCambio && opcionesFijo.some((o) => !o.motivo) ? (
+          <>
+            {ev?.ok && <Boton tamano="lg" ancho cargando={reservando} onClick={() => void reservarAhora()}>Reservar con una recuperación</Boton>}
+            <Boton tamano="lg" variante={ev?.ok ? 'secundario' : undefined} ancho disabled={!fijoId} cargando={enviando} onClick={() => void cambiar()}>Cambiar mi clase por esta</Boton>
+          </>
         ) : (
           <Boton tamano="lg" ancho disabled={!ev?.ok} cargando={reservando} onClick={() => void reservarAhora()}>Reservar</Boton>
         )}

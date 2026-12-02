@@ -55,7 +55,8 @@ export function cupoConsumidoEnSemana(
     if (r.contratoId !== contrato.id) return false;
     if (!consumeCupo(r) && !(r.origen !== 'RECUPERACION' && conRecuperacion.has(r.id))) return false;
     const c = clasesPorId.get(r.claseId);
-    if (!c || !mismaSemana(c.fecha, fecha)) return false;
+    // 0054: una clase cambiada cuenta en la semana de la original.
+    if (!c || !mismaSemana(r.cuentaEn ?? c.fecha, fecha)) return false;
     return categoria == null || actividadesPorId.get(c.actividadId)?.categoria === categoria;
   }).length;
 }
@@ -118,7 +119,7 @@ export function cupoConsumidoEnMes(
     if (r.contratoId !== contrato.id) return false;
     if (!consumeCupo(r) && !(r.origen !== 'RECUPERACION' && conRecuperacion.has(r.id))) return false;
     const c = clasesPorId.get(r.claseId);
-    if (!c || c.fecha.slice(0, 7) !== mes) return false;
+    if (!c || (r.cuentaEn ?? c.fecha).slice(0, 7) !== mes) return false;
     return categoria == null || actividadesPorId.get(c.actividadId)?.categoria === categoria;
   }).length;
 }

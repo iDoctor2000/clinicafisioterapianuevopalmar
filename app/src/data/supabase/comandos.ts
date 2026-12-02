@@ -71,6 +71,11 @@ const impl: Impl = {
     return () => ({ recuperable: r.recuperable === true, recuperacion: r.recuperacion_id != null });
   },
 
+  async cambiarReserva(args, sesion) {
+    const r = await rpc<{ reserva_id: string }>('cambiar_reserva', { p_reserva_id: args.reservaId, p_clase_id: args.claseId });
+    return (db) => db.reservas.find((x) => x.id === r.reserva_id) ?? reservaProvisional(r.reserva_id, args.claseId, sesion.tipo === 'CLIENTE' ? sesion.clienteId : '', sesion);
+  },
+
   async anadirAlumno(args, sesion) {
     const r = await rpc<{ reserva_id: string }>('anadir_alumno', { p_clase_id: args.claseId, p_cliente_id: args.clienteId, p_modo: args.modo });
     return (db) => db.reservas.find((x) => x.id === r.reserva_id) ?? reservaProvisional(r.reserva_id, args.claseId, args.clienteId, sesion);
