@@ -1407,7 +1407,7 @@ export function buzonAvisarme(ctx: Ctx, args: { activo: boolean }): Resultado<vo
   return ok({ ...db, trabajadores: db.trabajadores.map((t) => (t.id === sesion.trabajadorId ? { ...t, buzonPush: args.activo } : t)) }, undefined);
 }
 
-export function actualizarPreferenciasCliente(ctx: Ctx, args: { notificacionesPush?: boolean; telefono?: string; email?: string; direccion?: string; fechaNacimiento?: ISODate | null }): Resultado<void> {
+export function actualizarPreferenciasCliente(ctx: Ctx, args: { notificacionesPush?: boolean; telefono?: string; email?: string; direccion?: string; fechaNacimiento?: ISODate | null; codigoPostal?: string; poblacion?: string }): Resultado<void> {
   const { db, sesion, ahora } = ctx;
   if (sesion.tipo !== 'CLIENTE') return fallo('Solo para clientes.');
   const nuevo: Db = { ...db, clientes: db.clientes.map((c) => (c.id === sesion.clienteId ? { ...c, ...limpiar(args) } : c)) };

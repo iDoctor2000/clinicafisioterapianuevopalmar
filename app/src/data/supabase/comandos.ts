@@ -345,6 +345,8 @@ const impl: Impl = {
     if (args.email !== undefined) cambios.email = args.email;
     if (args.direccion !== undefined) cambios.direccion = args.direccion;
     if (args.fechaNacimiento !== undefined) cambios.fecha_nacimiento = args.fechaNacimiento || null;
+    if (args.codigoPostal !== undefined) cambios.codigo_postal = args.codigoPostal;
+    if (args.poblacion !== undefined) cambios.poblacion = args.poblacion;
     if (Object.keys(cambios).length > 0) comprobar(await servidor().from('clientes').update(cambios).eq('id', sesion.clienteId));
     return () => undefined;
   },
