@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronRight, UserPlus, Users } from 'lucide-react';
 import type { Cliente } from '@/domain/types';
@@ -9,6 +9,7 @@ import { useTrabajador } from './useTrabajador';
 import { buscarClientes, fichasConMismoNombre, resumenCliente } from './consultas';
 import { pagosVencidos } from '@/domain/cobros';
 import { esCumpleanos } from '@/domain/logros';
+import { MAX_CODIGO_POSTAL, MAX_POBLACION, limpiarCodigoPostal, limpiarTexto, poblacionesConocidas, poblacionesPorCodigoPostal } from '@/domain/poblacion';
 import { AvatarCliente, CampoBusqueda, Confirmacion, Encabezado, Segmentado } from './comunes';
 import { ChipConsentimiento, estadoConsentimiento } from './Consentimientos';
 import { BotonRenovaciones } from './Renovaciones';
@@ -91,15 +92,30 @@ export function Clientes() {
 // Formulario de datos personales (compartido por alta y edición)
 // ---------------------------------------------------------------------------
 
-export type DatosCliente = Pick<Cliente, 'nombre' | 'apellidos' | 'dni' | 'telefono' | 'email' | 'direccion' | 'notificacionesPush' | 'activo' | 'altaEl' | 'bajaEl' | 'fechaNacimiento'>;
+export type DatosCliente = Pick<Cliente, 'nombre' | 'apellidos' | 'dni' | 'telefono' | 'email' | 'direccion' | 'codigoPostal' | 'poblacion' | 'notificacionesPush' | 'activo' | 'altaEl' | 'bajaEl' | 'fechaNacimiento'>;
 
 export function FormularioCliente({ inicial, onGuardar, textoGuardar = 'Guardar', edicion, onCancelar }: { inicial: DatosCliente; onGuardar: (d: DatosCliente) => void; textoGuardar?: string; edicion?: boolean; onCancelar?: () => void }) {
+  const { db } = useTrabajador();
   const [d, setD] = useState<DatosCliente>(inicial);
   const set = <K extends keyof DatosCliente>(k: K, v: DatosCliente[K]) => setD((x) => ({ ...x, [k]: v }));
+  // 0055: poblaciones ya escritas (para sugerirlas) y la de cada código postal (para rellenarla sola).
+  const conocidas = useMemo(() => poblacionesConocidas(db.clientes), [db.clientes]);
+  const deCp = useMemo(() => poblacionesPorCodigoPostal(db.clientes), [db.clientes]);
+  const cambiarCp = (cp: string) => setD((x) => {
+    const sugerida = deCp.get(limpiarCodigoPostal(cp));
+    // Se rellena si la población está vacía o es la que se puso sola con el código postal anterior.
+    const automatica = !limpiarTexto(x.poblacion) || limpiarTexto(x.poblacion) === deCp.get(limpiarCodigoPostal(x.codigoPostal));
+    return { ...x, codigoPostal: cp, ...(sugerida && automatica ? { poblacion: sugerida } : {}) };
+  });
   const enviar = (e: React.FormEvent) => {
     e.preventDefault();
     if (!d.nombre.trim() || !d.apellidos.trim()) return toast.error('Nombre y apellidos son obligatorios.');
-    onGuardar({ ...d, nombre: d.nombre.trim(), apellidos: d.apellidos.trim(), dni: d.dni.trim().toUpperCase(), telefono: d.telefono.trim(), email: d.email.trim() });
+    onGuardar({
+      ...d, nombre: d.nombre.trim(), apellidos: d.apellidos.trim(), dni: d.dni.trim().toUpperCase(), telefono: d.telefono.trim(), email: d.email.trim(),
+      // Sin tocar (y sin la migración 0055) se quedan sin definir y no se mandan.
+      ...(d.codigoPostal !== undefined ? { codigoPostal: limpiarCodigoPostal(d.codigoPostal) } : {}),
+      ...(d.poblacion !== undefined ? { poblacion: limpiarTexto(d.poblacion) } : {}),
+    });
   };
   return (
     <form onSubmit={enviar} className="space-y-4">
@@ -110,6 +126,9 @@ export function FormularioCliente({ inicial, onGuardar, textoGuardar = 'Guardar'
         <Entrada etiqueta="Teléfono" type="tel" value={d.telefono} onChange={(e) => set('telefono', e.target.value)} autoComplete="off" />
         <Entrada etiqueta="Correo electrónico" type="email" value={d.email} onChange={(e) => set('email', e.target.value)} autoComplete="off" />
         <Entrada etiqueta="Dirección" value={d.direccion} onChange={(e) => set('direccion', e.target.value)} autoComplete="off" />
+        <Entrada etiqueta="Código postal" inputMode="numeric" maxLength={MAX_CODIGO_POSTAL} value={d.codigoPostal ?? ''} onChange={(e) => cambiarCp(e.target.value)} autoComplete="off" />
+        <Entrada etiqueta="Población" ayuda="Para saber de dónde vienen los alumnos (Estadísticas)." list="poblaciones-conocidas" maxLength={MAX_POBLACION} value={d.poblacion ?? ''} onChange={(e) => set('poblacion', e.target.value)} autoComplete="off" />
+        <datalist id="poblaciones-conocidas">{conocidas.map((x) => <option key={x} value={x} />)}</datalist>
         <Entrada etiqueta="Fecha de nacimiento (opcional)" ayuda="Para felicitarle el día de su cumpleaños." type="date" value={d.fechaNacimiento ?? ''} onChange={(e) => set('fechaNacimiento', e.target.value || null)} />
         <Entrada etiqueta="Fecha de alta" type="date" value={d.altaEl} onChange={(e) => set('altaEl', e.target.value)} />
         {edicion && <Entrada etiqueta="Fecha de baja" type="date" value={d.bajaEl ?? ''} onChange={(e) => set('bajaEl', e.target.value || null)} />}

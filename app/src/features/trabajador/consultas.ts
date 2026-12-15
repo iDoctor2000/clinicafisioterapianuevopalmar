@@ -65,7 +65,9 @@ export function buscarClientes(db: Db, texto: string, soloActivos: boolean): Cli
     .filter((c) => {
       if (!q) return true;
       const nombre = normalizar(`${c.nombre} ${c.apellidos}`);
-      return nombre.includes(q) || normalizar(c.dni).includes(q) || (qTel.length > 0 && c.telefono.replace(/\s+/g, '').includes(qTel));
+      return nombre.includes(q) || normalizar(c.dni).includes(q) || (qTel.length > 0 && c.telefono.replace(/\s+/g, '').includes(qTel))
+        // 0055: también por población o código postal (desde 3 letras, para no mezclar con el nombre al empezar a escribir).
+        || (q.length >= 3 && (normalizar(c.poblacion ?? '').includes(q) || (c.codigoPostal ?? '').includes(qTel)));
     })
     .sort((a, b) => `${a.apellidos} ${a.nombre}`.localeCompare(`${b.apellidos} ${b.nombre}`, 'es'));
 }

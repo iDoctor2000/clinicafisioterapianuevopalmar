@@ -141,6 +141,14 @@ describe('clientes', () => {
   it('sin fila clínica (RLS): campos vacíos y actualizadaEl null', () => {
     expect(aCliente(fila, undefined).clinica).toEqual({ lesiones: '', patologias: '', observaciones: '', actualizadaEl: null });
   });
+  it('código postal y población (0055): ida y vuelta; sin la migración no se leen ni se mandan', () => {
+    const c = aCliente({ ...fila, codigo_postal: '30120', poblacion: 'El Palmar' }, undefined);
+    expect([c.codigoPostal, c.poblacion]).toEqual(['30120', 'El Palmar']);
+    expect(deCliente(c)).toMatchObject({ codigo_postal: '30120', poblacion: 'El Palmar' });
+    const sin = aCliente(fila, undefined); // columnas ausentes (antes de 0055)
+    expect('codigoPostal' in sin || 'poblacion' in sin).toBe(false);
+    expect('codigo_postal' in deCliente(sin) || 'poblacion' in deCliente(sin)).toBe(false);
+  });
   it('foto_url (0006): se lee tal cual (ruta + ?v=) y no se escribe desde deCliente (la gestiona actualizarFotoCliente)', () => {
     const ruta = `${U1}/avatar.jpg?v=1727000000000`;
     expect(aCliente({ ...fila, foto_url: ruta }, undefined).fotoUrl).toBe(ruta);

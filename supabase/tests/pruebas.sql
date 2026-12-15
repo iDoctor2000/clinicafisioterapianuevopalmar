@@ -3436,5 +3436,39 @@ select pruebas.como('b');
 select pruebas.espera_error(format('select public.cambiar_reserva(%L, %L)', pruebas.id('r62_otra'), pruebas.id('c62_llena')), 'No quedan plazas libres.');
 commit;
 
+\echo '== 63. Código postal y población del alumno: los pone el propio alumno o el equipo, opcionales y cortos (0055)'
+select pruebas.sistema();
+do $$ begin
+  assert (select count(*) from public.clientes where codigo_postal <> '' or poblacion <> '') = 0, 'las fichas que ya había quedan vacías';
+end $$;
+begin;
+set local role authenticated;
+select pruebas.como('b');
+update public.clientes set codigo_postal = '30120', poblacion = 'El Palmar' where id = pruebas.id('cliente_b');
+do $$ begin
+  assert (select codigo_postal || '|' || poblacion from public.clientes where id = pruebas.id('cliente_b')) = '30120|El Palmar', 'el alumno pone los suyos';
+end $$;
+-- Sigue sin poder cambiar su nombre, y la población tiene un límite de largo.
+select pruebas.espera_error(format('update public.clientes set nombre = %L where id = %L', 'Otro', pruebas.id('cliente_b')), 'Solo puedes modificar tus datos de contacto%');
+select pruebas.espera_error(format('update public.clientes set poblacion = %L where id = %L', repeat('x', 81), pruebas.id('cliente_b')), '%clientes_poblacion_corta%');
+select pruebas.espera_error(format('update public.clientes set codigo_postal = %L where id = %L', '12345678901', pruebas.id('cliente_b')), '%clientes_codigo_postal_corto%');
+-- Los de otro alumno, no (no los ve: no cambia nada).
+update public.clientes set poblacion = 'Murcia' where id = pruebas.id('cliente_a');
+commit;
+select pruebas.sistema();
+do $$ begin
+  assert (select poblacion from public.clientes where id = pruebas.id('cliente_a')) = '', 'no toca la ficha de otro alumno';
+end $$;
+-- El equipo con permiso para editar alumnos también.
+begin;
+set local role authenticated;
+select pruebas.como('admin');
+update public.clientes set codigo_postal = '30005', poblacion = 'Murcia' where id = pruebas.id('cliente_a');
+commit;
+select pruebas.sistema();
+do $$ begin
+  assert (select poblacion from public.clientes where id = pruebas.id('cliente_a')) = 'Murcia', 'el equipo la pone';
+end $$;
+
 \echo
 \echo '== Todas las comprobaciones han pasado.'

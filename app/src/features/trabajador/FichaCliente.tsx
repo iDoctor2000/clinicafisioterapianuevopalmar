@@ -128,6 +128,7 @@ function PestanaDatos({ cliente, onFoto }: { cliente: Cliente; onFoto: () => voi
               : <span className="text-ink-soft">Enlazada, pero la ficha está de baja: no puede entrar hasta que se reactive</span>}
         </Dato>
         <Dato etiqueta="Dirección">{cliente.direccion}</Dato>
+        <Dato etiqueta="Código postal y población">{[cliente.codigoPostal, cliente.poblacion].filter(Boolean).join(' · ')}</Dato>
         <Dato etiqueta="Fecha de nacimiento">{cliente.fechaNacimiento ? fechaMedia(cliente.fechaNacimiento) : ''}</Dato>
         {premiosDe(db, cliente.id) && <Dato etiqueta="Cliente del mes">🏆 {premiosDe(db, cliente.id)}</Dato>}
         <Dato etiqueta="Fecha de alta">{fechaMedia(cliente.altaEl)}</Dato>

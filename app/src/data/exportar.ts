@@ -35,8 +35,8 @@ export function hojasDeDatos(db: Db, opciones: { conClinica: boolean; generadoEl
     {
       nombre: 'Clientes', anchos: [16, 24, 12, 14, 30, 30, 12, 12, 8, 22],
       filas: [
-        ['Nombre', 'Apellidos', 'DNI', 'Teléfono', 'Correo', 'Dirección', 'Alta', 'Baja', 'Activo', 'Consentimiento privacidad'],
-        ...porNombre(db.clientes).map((c) => [c.nombre, c.apellidos, c.dni, c.telefono, c.email, c.direccion, c.altaEl, c.bajaEl, siNo(c.activo),
+        ['Nombre', 'Apellidos', 'DNI', 'Teléfono', 'Correo', 'Dirección', 'Código postal', 'Población', 'Alta', 'Baja', 'Activo', 'Consentimiento privacidad'],
+        ...porNombre(db.clientes).map((c) => [c.nombre, c.apellidos, c.dni, c.telefono, c.email, c.direccion, c.codigoPostal ?? '', c.poblacion ?? '', c.altaEl, c.bajaEl, siNo(c.activo),
           c.consentimientoEl ? `${c.consentimientoEl.slice(0, 10)} (${c.consentimientoVersion ?? ''})` : 'Pendiente']),
       ],
     },

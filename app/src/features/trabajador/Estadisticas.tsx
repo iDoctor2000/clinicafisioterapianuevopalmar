@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { subDays, subMonths, startOfQuarter, endOfQuarter } from 'date-fns';
 import type { ReactNode } from 'react';
 import { aISODate } from '@/domain/fechas';
+import { recuentoPorPoblacion } from '@/domain/poblacion';
 import { Entrada, Seleccion, Tarjeta } from '@/ui';
 import { cn } from '@/lib/cn';
 import { useTrabajador } from './useTrabajador';
@@ -18,6 +19,7 @@ export function Estadisticas() {
   const e = useMemo(() => calcularEstadisticas(db, filtro, ahora), [db, filtro.desde, filtro.hasta, filtro.actividadId, filtro.franja, ahora]); // eslint-disable-line react-hooks/exhaustive-deps
   const meses = useMemo(() => asistenciasMensuales(db, ahora, 6, actividadId || null), [db, ahora, actividadId]);
   const maxMes = Math.max(1, ...meses.map((m) => m.asistencias + m.faltas));
+  const procedencia = useMemo(() => recuentoPorPoblacion(db.clientes, rango.desde, rango.hasta), [db.clientes, rango.desde, rango.hasta]);
 
   const atajos: { texto: string; rango: () => { desde: string; hasta: string } }[] = [
     { texto: 'Mes actual', rango: () => rangoMes(ahora) },
@@ -98,8 +100,46 @@ export function Estadisticas() {
             ))}
           </div>
         </Tarjeta>
+        <Procedencia r={procedencia} />
       </div>
     </div>
+  );
+}
+
+/** 0055: alumnos activos y altas del periodo por población. */
+function Procedencia({ r }: { r: ReturnType<typeof recuentoPorPoblacion> }) {
+  const [todas, setTodas] = useState(false);
+  const max = Math.max(1, ...r.filas.map((f) => f.activos));
+  const visibles = todas ? r.filas : r.filas.slice(0, 10);
+  const pct = (n: number) => (r.totalActivos ? Math.round((n / r.totalActivos) * 100) : 0);
+  return (
+    <Tarjeta className="p-4 lg:col-span-2">
+      <h2 className="text-lg font-sans font-semibold mb-1">¿De dónde vienen los alumnos?</h2>
+      <p className="text-sm text-ink-muted mb-3">Alumnos activos hoy por población, y altas del periodo elegido arriba.</p>
+      {r.filas.length === 0 ? (
+        <p className="text-ink-muted">Todavía no hay ningún alumno con población. Se rellena en la ficha de cada alumno (o el alumno desde su perfil).</p>
+      ) : (
+        <ul className="space-y-3">
+          {visibles.map((f) => (
+            <li key={f.poblacion}>
+              <div className="flex justify-between gap-3 text-sm mb-1">
+                <span className="font-semibold min-w-0 truncate">{f.poblacion}{f.codigosPostales.length > 0 && <span className="font-normal text-ink-muted"> · {f.codigosPostales.join(', ')}</span>}</span>
+                <span className="text-ink-muted shrink-0"><strong className="text-ink">{f.activos}</strong> {f.activos === 1 ? 'activo' : 'activos'} ({pct(f.activos)}%){f.altas > 0 && ` · ${f.altas} ${f.altas === 1 ? 'alta' : 'altas'}`}</span>
+              </div>
+              <div className="h-3 rounded-full bg-ink/5 overflow-hidden"><div className="h-full rounded-full bg-brand-500" style={{ width: `${(f.activos / max) * 100}%` }} /></div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {r.filas.length > 10 && (
+        <button type="button" className="mt-3 text-sm font-semibold text-brand-600 underline" onClick={() => setTodas(!todas)}>{todas ? 'Ver solo las 10 primeras' : `Ver las ${r.filas.length} poblaciones`}</button>
+      )}
+      {(r.activosSinDato > 0 || r.altasSinDato > 0) && (
+        <p className="text-sm text-ink-muted mt-3">
+          Sin población ni código postal: {r.activosSinDato} {r.activosSinDato === 1 ? 'alumno activo' : 'alumnos activos'} ({pct(r.activosSinDato)}%){r.altasSinDato > 0 ? ` y ${r.altasSinDato} ${r.altasSinDato === 1 ? 'alta' : 'altas'} del periodo` : ''}. Se completa en la ficha de cada alumno.
+        </p>
+      )}
+    </Tarjeta>
   );
 }
 

@@ -165,6 +165,9 @@ export interface Cliente {
   fotoUrl: string | null;
   /** Fecha de nacimiento (opcional): solo para felicitarle el día de su cumpleaños. */
   fechaNacimiento?: ISODate | null;
+  /** Código postal y población (0055, opcionales): para saber de dónde vienen los alumnos. Sin la migración, undefined. */
+  codigoPostal?: string;
+  poblacion?: string;
   /**
    * Instante en que el cliente aceptó la política de privacidad (en la app o firmada en papel).
    * null = consentimiento pendiente: en producción la app se lo pide antes de dejarle entrar.

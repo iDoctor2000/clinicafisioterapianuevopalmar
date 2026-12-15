@@ -103,6 +103,13 @@ export function crearSeed(ahora: Date = new Date()): Db {
     C('paco', 'Francisco', 'Ros Belmonte', '22222222L', '611 222 222', 'paco@example.com'),
     C('nuria', 'Nuria', 'Cano Pardo', '33333333M', '611 333 333', 'nuria@example.com'),
   ];
+  // 0055: código postal y población de ejemplo (Francisco solo tiene el código postal; Nuria nada).
+  const DOMICILIOS: Record<string, [string, string]> = {
+    maria: ['30120', 'El Palmar'], juan: ['30120', 'El Palmar'], lucia: ['30120', 'el palmar'], carmen: ['30833', 'Sangonera la Verde'],
+    antonio: ['30152', 'Aljucer'], isabel: ['30120', 'El Palmar'], pedro: ['30005', 'Murcia'], rosa: ['30150', 'La Alberca'],
+    miguel: ['30833', 'Sangonera la Verde'], elena: ['30008', 'Murcia'], paco: ['30120', ''], nuria: ['', ''],
+  };
+  for (const c of clientes) [c.codigoPostal, c.poblacion] = DOMICILIOS[c.id] ?? ['', ''];
 
   const K = (id: string, clienteId: string, tarifaId: string, modalidad: 'FIJO' | 'LIBRE', franjas: string[] = [], extra: Partial<Contrato> = {}): Contrato => ({
     id, clienteId, tarifaId, fechaInicio: inicioPeriodo, fechaFin: finPeriodo, modalidad,

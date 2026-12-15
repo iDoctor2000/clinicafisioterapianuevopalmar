@@ -81,6 +81,9 @@ export interface FilaCliente {
   consentimiento_adjunto?: string | null;
   /** Columna de 0014 (opcional). */
   fecha_nacimiento?: string | null;
+  /** Columnas de 0055 (opcionales, '' por defecto). */
+  codigo_postal?: string;
+  poblacion?: string;
 }
 export interface FilaClienteClinica {
   cliente_id: string; lesiones: string; patologias: string; observaciones: string; actualizada_por: string | null; actualizado_el: string;
@@ -353,6 +356,9 @@ export function aCliente(f: FilaCliente, clinica: FilaClienteClinica | null | un
     consentimientoEl: aInstanteONull(f.consentimiento_el), consentimientoVersion: f.consentimiento_version ?? null,
     consentimientoAdjunto: f.consentimiento_adjunto ?? null,
     fechaNacimiento: f.fecha_nacimiento ? aFecha(f.fecha_nacimiento) : null,
+    // Sin la migración 0055 las columnas no llegan: se dejan sin definir para no mandarlas al guardar.
+    ...(f.codigo_postal !== undefined ? { codigoPostal: f.codigo_postal } : {}),
+    ...(f.poblacion !== undefined ? { poblacion: f.poblacion } : {}),
   };
 }
 /**
@@ -365,6 +371,8 @@ export function deCliente(c: Cliente): Omit<FilaCliente, 'user_id' | 'foto_url' 
     id: c.id, nombre: c.nombre, apellidos: c.apellidos, dni: c.dni, direccion: c.direccion, email: c.email, telefono: c.telefono,
     notificaciones_push: c.notificacionesPush, activo: c.activo, alta_el: c.altaEl, baja_el: c.bajaEl,
     ...(c.fechaNacimiento !== undefined ? { fecha_nacimiento: c.fechaNacimiento || null } : {}),
+    ...(c.codigoPostal !== undefined ? { codigo_postal: c.codigoPostal } : {}),
+    ...(c.poblacion !== undefined ? { poblacion: c.poblacion } : {}),
   };
 }
 export function deClinica(clienteId: Id, clinica: InformacionClinica, actualizadaPor: Id | null): Omit<FilaClienteClinica, 'actualizado_el'> {
