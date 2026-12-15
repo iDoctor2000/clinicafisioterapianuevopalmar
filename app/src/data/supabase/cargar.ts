@@ -24,7 +24,9 @@ import {
   type FilaTarifaCupo, type FilaTrabajador, type FilaTrabajadorPermiso,
   aClaseQuitada, type FilaClaseQuitada,
   aConsultas, type FilaConsulta, type FilaConsultaMensaje, type FilaConsultaRespuesta,
+  aSeguimiento, type FilaSeguimiento,
 } from './mapeo';
+import type { Seguimiento } from '@/domain/seguimiento';
 
 /** Meses hacia atrás y hacia delante que se cargan de clases y reservas. */
 /** Todas las columnas de `contratos` menos las de dinero (ver 0024_finanzas.sql). */
@@ -102,7 +104,7 @@ export async function cargarDb(ahora: Date = new Date()): Promise<Db> {
 
   const [
     cierres, actividades, tarifas, cupos, trabajadores, permisos, monitores, clientes, clinicas, plantillas, clases, ocupacion, contratos, finanzas, franjas, pagos,
-    reservas, recuperaciones, avisos, destinatarios, lecturas, auditoria, portada, premios, listaEspera, miListaEspera, clasesQuitadas, consultas,
+    reservas, recuperaciones, avisos, destinatarios, lecturas, auditoria, portada, premios, listaEspera, miListaEspera, clasesQuitadas, consultas, seguimientos,
   ] = await Promise.all([
     leerPaginado<FilaDiaCierre>('dias_cierre', de('dias_cierre', 'fecha')),
     leerPaginado<FilaActividad>('actividades', de('actividades', 'orden', 'nombre', 'id')),
@@ -142,6 +144,8 @@ export async function cargarDb(ahora: Date = new Date()): Promise<Db> {
     leerPaginado<FilaClaseQuitada>('clases_quitadas', (d, h) => sb.from('clases_quitadas').select('*', { count: 'exact' }).gte('fecha', desde).order('plantilla_id').order('fecha').range(d, h) as unknown as Consulta<FilaClaseQuitada>, 1),
     // Buzón (0052). RLS: cada alumno las suyas; del equipo, solo quien atiende el buzón.
     cargarConsultas(),
+    // Seguimiento (0056). RLS: solo el equipo que ve a ese alumno. Sin la migración, queda vacío.
+    cargarSeguimientos(),
   ]);
 
   const clinicaPorCliente = new Map(clinicas.map((c) => [c.cliente_id, c]));
@@ -174,7 +178,14 @@ export async function cargarDb(ahora: Date = new Date()): Promise<Db> {
     listaEspera: listaEspera.map((e) => aEntradaListaEspera(e, posicionPorEntrada.get(e.id))),
     clasesQuitadas: clasesQuitadas.map(aClaseQuitada),
     consultas,
+    seguimientos,
   };
+}
+
+/** Seguimiento (0056): notas y pausas. También se usa sola, para refrescar tras apuntar sin recargar todo el centro. */
+export async function cargarSeguimientos(): Promise<Seguimiento[]> {
+  const filas = await leerPaginado<FilaSeguimiento>('seguimientos', (d, h) => servidor().from('seguimientos').select('*', { count: 'exact' }).order('creado_el', { ascending: false }).order('id').range(d, h) as unknown as Consulta<FilaSeguimiento>, 1);
+  return filas.map(aSeguimiento);
 }
 
 /**

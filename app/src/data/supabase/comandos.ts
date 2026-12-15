@@ -324,6 +324,15 @@ const impl: Impl = {
     return () => undefined;
   },
 
+  async anotarSeguimiento(args) {
+    await rpc('anotar_seguimiento', { p_cliente_id: args.clienteId, p_nota: args.nota, p_pausa_hasta: args.pausaHasta });
+    return () => undefined;
+  },
+  async quitarPausaSeguimiento(args) {
+    await rpc('quitar_pausa_seguimiento', { p_cliente_id: args.clienteId });
+    return () => undefined;
+  },
+
   async buzonAvisarme(args) {
     await rpc('buzon_avisarme', { p_activo: args.activo });
     return () => undefined;

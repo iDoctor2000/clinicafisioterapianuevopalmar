@@ -227,7 +227,8 @@ select line from (
         ('0052', to_regprocedure('public.enviar_consulta(text, text)') is not null),
         ('0053', to_regprocedure('public._cupo_mensual(integer, date, date, date)') is not null),
         ('0054', to_regprocedure('public.cambiar_reserva(uuid, uuid)') is not null),
-        ('0055', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'clientes' and column_name = 'poblacion')))
+        ('0055', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'clientes' and column_name = 'poblacion')),
+        ('0056', to_regprocedure('public.anotar_seguimiento(uuid, text, date)') is not null))
       select case when bool_and(ok) then 'todas aplicadas, hasta la ' || max(n)
                   else '⚠️ falta ejecutar: ' || string_agg(n, ', ' order by n) filter (where not ok) end
         from m) || ' |'

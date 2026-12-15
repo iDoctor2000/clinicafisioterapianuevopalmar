@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, ChevronRight, ClipboardCheck, Inbox, Moon, PartyPopper, Sparkles, Sun, UserPlus, Users } from 'lucide-react';
+import { CalendarClock, ChevronRight, ClipboardCheck, HeartHandshake, Inbox, Moon, PartyPopper, Sparkles, Sun, UserPlus, Users } from 'lucide-react';
 import type { ClaseVista } from '@/data/selectores';
 import type { Id } from '@/domain/types';
 import { DIAS_SEMANA_CORTO, diaSemanaDe, fechaLarga, horaFin, hoyISO, sumarDias } from '@/domain/fechas';
@@ -20,6 +20,8 @@ import { AvatarCliente, BarraOcupacion, Encabezado, Seccion, may } from './comun
 import { BannerSinPublicar } from './SinPublicar';
 import { BannerRenovaciones } from './Renovaciones';
 import { CumpleanosDeHoy } from './CumpleanosDeHoy';
+import { useAlumnosEnRiesgo } from './Seguimiento';
+import { DIAS_SIN_VENIR } from '@/domain/seguimiento';
 import {
   agruparPorAlumno, altasRecientes, cifrasDia, claseDestacada, clasesDeDia, clasesSinPasarLista, detallesDeClase, fijosSinPlaza, saludo,
   type ClaseDeHoy, type Detalle,
@@ -57,7 +59,9 @@ export function Hoy() {
   const altas = useMemo(() => (verAlumnos ? altasRecientes(db, hoy, 7) : []), [db, hoy, verAlumnos]);
   // Buzón (0052): solo para quien lo atiende (el resto recibe `db` sin consultas).
   const consultas = atiendeBuzon ? consultasPendientes(db.consultas) : 0;
-  const nada = consultas === 0 && sinPlaza.length === 0 && sinLista.length === 0 && altas.length === 0;
+  // Seguimiento (0056): alumnos con tarifa activa que llevan semanas sin venir (sin los que están en pausa).
+  const enRiesgo = useAlumnosEnRiesgo(db, ahora, verAlumnos).enRiesgo;
+  const nada = enRiesgo.length === 0 && consultas === 0 && sinPlaza.length === 0 && sinLista.length === 0 && altas.length === 0;
   const nombre = (trabajador?.nombre ?? sesion.nombre).split(' ')[0];
 
   return (
@@ -106,6 +110,19 @@ export function Hoy() {
                   <div className="flex-1 min-w-0">
                     <TituloAviso icono={Inbox} texto={consultas === 1 ? '1 consulta de un alumno sin responder' : `${consultas} consultas de alumnos sin responder`} />
                     <p className="text-sm text-ink-soft mt-1">Están en el Buzón. Al contestar, al alumno le llega el aviso.</p>
+                  </div>
+                  <ChevronRight className="h-5 w-5 text-ink-muted shrink-0" />
+                </Tarjeta>
+              </Link>
+            )}
+            {enRiesgo.length > 0 && (
+              <Link to="/seguimiento" className="block">
+                <Tarjeta className="p-4 flex items-center gap-3 hover:border-beige-200 tap">
+                  <div className="flex-1 min-w-0">
+                    <TituloAviso icono={HeartHandshake} texto={enRiesgo.length === 1 ? '1 alumno al que conviene llamar' : `${enRiesgo.length} alumnos a los que conviene llamar`} />
+                    <p className="text-sm text-ink-soft mt-1">
+                      {enRiesgo.slice(0, 3).map((a) => nombreCorto(a.cliente)).join(', ')}{enRiesgo.length > 3 ? ` y ${enRiesgo.length - 3} más` : ''}. Tienen la tarifa activa y llevan {DIAS_SIN_VENIR / 7} semanas o más sin venir, o faltan sin avisar: una llamada a tiempo evita bajas.
+                    </p>
                   </div>
                   <ChevronRight className="h-5 w-5 text-ink-muted shrink-0" />
                 </Tarjeta>

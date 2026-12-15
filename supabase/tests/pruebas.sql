@@ -3470,5 +3470,49 @@ do $$ begin
   assert (select poblacion from public.clientes where id = pruebas.id('cliente_a')) = 'Murcia', 'el equipo la pone';
 end $$;
 
+\echo '== 64. Seguimiento de alumnos que dejan de venir: el equipo apunta notas y pausas; el alumno no las ve (0056)'
+select pruebas.sistema();
+select pruebas.guardar('hoy64', public._hoy()::text);
+begin;
+set local role authenticated;
+-- Un alumno no puede apuntar nada ni ve la tabla.
+select pruebas.como('b');
+select pruebas.espera_error(format('select public.anotar_seguimiento(%L, %L, null)', pruebas.id('cliente_b'), 'x'), 'No tienes permiso para apuntar el seguimiento%');
+select pruebas.espera_error(format('select public.quitar_pausa_seguimiento(%L)', pruebas.id('cliente_b')), 'No tienes permiso para apuntar el seguimiento%');
+-- El equipo: hace falta una nota o una pausa, y la fecha no puede estar pasada ni a más de un año.
+select pruebas.como('admin');
+select pruebas.espera_error(format('select public.anotar_seguimiento(%L, %L, null)', pruebas.id('cliente_b'), '   '), 'Escribe una nota o elige hasta cuándo no avisar.');
+select pruebas.espera_error(format('select public.anotar_seguimiento(%L, %L, %L)', pruebas.id('cliente_b'), 'x', pruebas.fecha('hoy64') - 1), 'La fecha de la pausa ya ha pasado.');
+select pruebas.espera_error(format('select public.anotar_seguimiento(%L, %L, %L)', pruebas.id('cliente_b'), 'x', pruebas.fecha('hoy64') + 400), 'La pausa no puede durar más de un año.');
+select pruebas.espera_error(format('select public.anotar_seguimiento(%L, %L, null)', pruebas.id('cliente_b'), repeat('x', 501)), 'La nota es demasiado larga%');
+select pruebas.espera_error(format('select public.anotar_seguimiento(%L, %L, null)', gen_random_uuid(), 'x'), '%');
+do $$
+declare v_id uuid; v_fila public.seguimientos%rowtype;
+begin
+  v_id := public.anotar_seguimiento(pruebas.id('cliente_b'), '  Está de viaje, vuelve en enero.  ', pruebas.fecha('hoy64') + 30);
+  select * into v_fila from public.seguimientos where id = v_id;
+  assert v_fila.nota = 'Está de viaje, vuelve en enero.' and v_fila.pausa_hasta = pruebas.fecha('hoy64') + 30, 'guarda la nota (sin espacios de más) y la pausa';
+  assert v_fila.creado_por = public.auth_trabajador_id(), 'apunta quién lo escribió';
+  perform public.anotar_seguimiento(pruebas.id('cliente_b'), 'Solo una nota', null);
+  assert (select count(*) from public.seguimientos where cliente_id = pruebas.id('cliente_b')) = 2, 'el equipo las lee';
+  perform public.quitar_pausa_seguimiento(pruebas.id('cliente_b'));
+  assert (select count(*) from public.seguimientos where cliente_id = pruebas.id('cliente_b') and pausa_hasta is not null) = 0, 'quitar la pausa';
+  assert (select count(*) from public.seguimientos where cliente_id = pruebas.id('cliente_b')) = 2, 'las notas se conservan';
+  -- Solo con la pausa (sin nota) también vale.
+  perform public.anotar_seguimiento(pruebas.id('cliente_b'), '', pruebas.fecha('hoy64'));
+end $$;
+-- Nadie escribe en la tabla directamente (solo con las funciones).
+select pruebas.espera_error(format('insert into public.seguimientos (cliente_id, nota) values (%L, %L)', pruebas.id('cliente_b'), 'x'), '%permission denied%');
+-- El alumno no ve sus notas.
+select pruebas.como('b');
+do $$ begin
+  assert (select count(*) from public.seguimientos) = 0, 'el alumno no ve el seguimiento';
+end $$;
+commit;
+select pruebas.sistema();
+do $$ begin
+  assert (select count(*) from public.auditoria where accion = 'ANOTAR_SEGUIMIENTO' and entidad_id = pruebas.id('cliente_b')::text) = 4, 'queda en el registro (3 apuntes y quitar la pausa)';
+end $$;
+
 \echo
 \echo '== Todas las comprobaciones han pasado.'

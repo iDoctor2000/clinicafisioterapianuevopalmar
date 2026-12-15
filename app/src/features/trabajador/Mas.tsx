@@ -14,7 +14,7 @@ export function Mas() {
   const pendientesBuzon = consultasPendientes(db.consultas);
   const cerrar = useStore((s) => s.cerrarSesion);
   const reiniciar = useStore((s) => s.reiniciarDemo);
-  const secciones = itemsTrabajador.filter((i) => !i.principal && itemVisible(i, sesion));
+  const secciones = itemsTrabajador.filter((i) => !i.principal && itemVisible(i, sesion, ambito === 'SUS_CLASES'));
   return (
     <div className="max-w-lg">
       <Encabezado titulo="Más" />

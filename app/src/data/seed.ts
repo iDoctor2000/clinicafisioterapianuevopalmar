@@ -214,6 +214,12 @@ export function crearSeed(ahora: Date = new Date()): Db {
     const cl = clases.find((c) => c.id === cancNoRec.claseId)!;
     Object.assign(cancNoRec, { estado: 'CANCELADA_NO_RECUPERABLE', asistencia: 'PENDIENTE', canceladaEl: `${cl.fecha}T17:30:00.000Z`, canceladaPor: 'juan' });
   }
+  // Seguimiento (0056): Rosa canceló sus clases de las tres últimas semanas (sale en "Seguimiento" como alumna que ha dejado de venir).
+  for (const r of reservas) {
+    const cl = clases.find((c) => c.id === r.claseId)!;
+    if (r.clienteId !== 'rosa' || cl.fecha >= hoy || cl.fecha < sumarDias(hoy, -22)) continue;
+    Object.assign(r, { estado: 'CANCELADA_NO_RECUPERABLE', asistencia: 'PENDIENTE', canceladaEl: `${cl.fecha}T09:30:00.000Z`, canceladaPor: 'rosa' });
+  }
   // María tiene una recuperación disponible autorizada como excepción para Reformer
   recuperaciones.push({
     id: id('rec'), clienteId: 'maria', contratoId: 'con-maria', reservaOrigenId: null, categoriaOrigen: 'DIRIGIDA',

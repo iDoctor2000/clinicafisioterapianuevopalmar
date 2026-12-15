@@ -14,6 +14,7 @@ import type {
 } from '@/domain/types';
 import { METODOS_PAGO } from '@/domain/types';
 import type { Usuario } from '../db';
+import type { Seguimiento } from '@/domain/seguimiento';
 
 // ---------------------------------------------------------------------------
 // Tipos de fila (columnas exactas del esquema)
@@ -497,6 +498,12 @@ export function aAviso(f: FilaAviso, destinatarios: FilaAvisoDestinatario[]): Av
     publicadoEl: aInstante(f.publicado_el), publicadoPor: actor(f.publicado_por),
     ...(f.consulta_id ? { consultaId: f.consulta_id } : {}),
   };
+}
+
+/** Seguimiento (0056): notas y pausas del equipo sobre los alumnos que dejan de venir. */
+export interface FilaSeguimiento { id: string; cliente_id: string; nota: string; pausa_hasta: string | null; creado_el: string; creado_por: string | null }
+export function aSeguimiento(f: FilaSeguimiento): Seguimiento {
+  return { id: f.id, clienteId: f.cliente_id, nota: f.nota, pausaHasta: f.pausa_hasta ? aFecha(f.pausa_hasta) : null, creadoEl: aInstante(f.creado_el), creadoPor: f.creado_por };
 }
 
 /** Consultas del buzón con sus mensajes en orden. `respuestas` (quién contestó) solo llega a quien atiende el buzón. */
