@@ -3514,5 +3514,89 @@ do $$ begin
   assert (select count(*) from public.auditoria where accion = 'ANOTAR_SEGUIMIENTO' and entidad_id = pruebas.id('cliente_b')::text) = 4, 'queda en el registro (3 apuntes y quitar la pausa)';
 end $$;
 
+\echo '== 65. Recordatorio de clase la tarde anterior: a quién toca, una sola vez, y el alumno lo puede quitar (0057)'
+select pruebas.sistema();
+-- Una clase de B con margen (de pasado mañana en adelante), publicada y en pie.
+select pruebas.guardar('r65', (select r.id::text from public.reservas r join public.clases c on c.id = r.clase_id
+  where r.cliente_id = pruebas.id('cliente_b') and r.estado = 'RESERVADA' and c.estado = 'PROGRAMADA' and c.publicada and c.fecha >= public._hoy() + 3
+  order by c.fecha, c.hora_inicio limit 1));
+select pruebas.guardar('f65', (select c.fecha::text from public.reservas r join public.clases c on c.id = r.clase_id where r.id = pruebas.id('r65')));
+select pruebas.guardar('h65', (select c.hora_inicio::text from public.reservas r join public.clases c on c.id = r.clase_id where r.id = pruebas.id('r65')));
+delete from public.suscripciones_push where cliente_id = pruebas.id('cliente_b');
+do $$
+declare
+  v_f date := pruebas.fecha('f65');
+  v_h time := current_setting('pruebas.h65')::time;
+  v_tarde timestamp := (pruebas.fecha('f65') - 1) + time '20:05';
+begin
+  -- Sin el móvil dado de alta para avisos no hay a quién mandar.
+  assert not exists (select 1 from public._recordatorios_clase(v_tarde) where reserva_id = pruebas.id('r65')), 'sin suscripción no se recuerda';
+  insert into public.suscripciones_push (cliente_id, endpoint, clave_p256dh, clave_auth) values (pruebas.id('cliente_b'), 'https://push.test/recordatorio-b', 'k', 'a');
+  -- La tarde anterior, solo de 20:00 a 22:30.
+  assert not exists (select 1 from public._recordatorios_clase((v_f - 1) + time '19:59') where reserva_id = pruebas.id('r65')), 'antes de las 20:00, no';
+  assert exists (select 1 from public._recordatorios_clase(v_tarde) where reserva_id = pruebas.id('r65') and es_manana), 'a las 20:05 de la víspera, sí';
+  assert not exists (select 1 from public._recordatorios_clase((v_f - 1) + time '22:45') where reserva_id = pruebas.id('r65')), 'a partir de las 22:30, no (no son horas)';
+  assert not exists (select 1 from public._recordatorios_clase((v_f - 2) + time '20:05') where reserva_id = pruebas.id('r65')), 'dos días antes, no';
+  -- Si anoche no salió: el mismo día desde las 7:30 y hasta 2 horas antes.
+  assert not exists (select 1 from public._recordatorios_clase(v_f + time '07:00') where reserva_id = pruebas.id('r65')), 'a las 7:00, todavía no';
+  assert not exists (select 1 from public._recordatorios_clase((v_f + v_h) - interval '1 hour') where reserva_id = pruebas.id('r65')), 'a una hora de la clase, ya no';
+  if v_h >= time '09:45' then
+    assert exists (select 1 from public._recordatorios_clase((v_f + v_h) - interval '2 hours 10 minutes') where reserva_id = pruebas.id('r65') and not es_manana), 'por la mañana, como "hoy"';
+  end if;
+  -- El alumno lo quita desde su perfil; sin notificaciones tampoco; de baja tampoco.
+  update public.clientes set recordatorio_clases = false where id = pruebas.id('cliente_b');
+  assert not exists (select 1 from public._recordatorios_clase(v_tarde) where reserva_id = pruebas.id('r65')), 'si lo ha quitado, no';
+  update public.clientes set recordatorio_clases = true, notificaciones_push = false where id = pruebas.id('cliente_b');
+  assert not exists (select 1 from public._recordatorios_clase(v_tarde) where reserva_id = pruebas.id('r65')), 'sin notificaciones, no';
+  update public.clientes set notificaciones_push = true where id = pruebas.id('cliente_b');
+  -- Lo que ha reservado ese mismo día no se recuerda (lo acaba de hacer).
+  update public.reservas set creado_el = ((v_f - 1) + time '10:00') at time zone 'Europe/Madrid' where id = pruebas.id('r65');
+  assert not exists (select 1 from public._recordatorios_clase(v_tarde) where reserva_id = pruebas.id('r65')), 'reservada hoy mismo, no';
+  update public.reservas set creado_el = now() where id = pruebas.id('r65');
+  -- Una clase cancelada o una reserva cancelada no se recuerdan.
+  update public.reservas set estado = 'CANCELADA_NO_RECUPERABLE' where id = pruebas.id('r65');
+  assert not exists (select 1 from public._recordatorios_clase(v_tarde) where reserva_id = pruebas.id('r65')), 'reserva cancelada, no';
+  update public.reservas set estado = 'RESERVADA' where id = pruebas.id('r65');
+  assert exists (select 1 from public._recordatorios_clase(v_tarde) where reserva_id = pruebas.id('r65')), 'sigue pendiente tras deshacer los cambios';
+end $$;
+-- Al mandarlo: un aviso por alumno y día, con su texto, y queda apuntado para no repetirlo.
+do $$
+declare
+  v_tarde timestamp := (pruebas.fecha('f65') - 1) + time '20:05';
+  v_fila record; v_n int;
+begin
+  select * into v_fila from public._recordatorios_por_enviar(v_tarde) where cliente_id = pruebas.id('cliente_b');
+  assert v_fila.titulo like 'Mañana tienes %', 'título: ' || coalesce(v_fila.titulo, '(nada)');
+  assert v_fila.cuerpo like '% a las %. Si no puedes venir, cancela a tiempo para dejar tu plaza.', 'cuerpo: ' || coalesce(v_fila.cuerpo, '(nada)');
+  assert v_fila.etiqueta = 'recordatorio-' || current_setting('pruebas.f65'), 'una etiqueta por día';
+  assert exists (select 1 from public.recordatorios_enviados where reserva_id = pruebas.id('r65')), 'queda apuntado';
+  select count(*) into v_n from public._recordatorios_por_enviar(v_tarde) where cliente_id = pruebas.id('cliente_b');
+  assert v_n = 0, 'la segunda vez no se repite';
+  assert not exists (select 1 from public._recordatorios_clase(pruebas.fecha('f65') + time '07:45') where reserva_id = pruebas.id('r65')), 'ni por la mañana';
+  -- La llamada de las 20:00: aquí no hay pg_net (o no es la hora); el secreto existe y es largo.
+  assert public._empujar_recordatorios() in ('no es la hora', 'sin pg_net', 'la función enviar-push aún no se ha usado tras desplegarla'), 'la llamada no falla';
+  assert (select char_length(secreto) from public.push_interno) = 64, 'secreto generado';
+end $$;
+-- El alumno no puede llamar a nada de esto ni leer las tablas; sí cambiar su preferencia.
+begin;
+set local role authenticated;
+select pruebas.como('b');
+select pruebas.espera_error('select * from public.recordatorios_por_enviar()', '%permission denied%');
+select pruebas.espera_error('select * from public.recordatorios_enviados', '%permission denied%');
+select pruebas.espera_error('select * from public.push_interno', '%permission denied%');
+update public.clientes set recordatorio_clases = false where id = pruebas.id('cliente_b');
+do $$ begin
+  assert (select recordatorio_clases from public.clientes where id = pruebas.id('cliente_b')) = false, 'el alumno quita su recordatorio';
+end $$;
+update public.clientes set recordatorio_clases = true where id = pruebas.id('cliente_b');
+commit;
+-- La función de notificaciones (service_role) sí puede.
+begin;
+set local role service_role;
+select count(*) from public.recordatorios_por_enviar();
+select count(*) from public.push_interno;
+commit;
+select pruebas.sistema();
+
 \echo
 \echo '== Todas las comprobaciones han pasado.'

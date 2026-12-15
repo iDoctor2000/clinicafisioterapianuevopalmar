@@ -9,7 +9,10 @@
  *                                 al personal de `push_personal_pendientes` (cumpleaños, 0026) cuya hora
  *                                 ya ha llegado. Cualquier usuario autenticado puede pedirlo: la app lo
  *                                 hace al arrancar y tras cada acción que puede liberar una plaza. Cada
- *                                 aviso se manda una sola vez.
+ *                                 aviso se manda una sola vez. También manda los recordatorios de
+ *                                 clase que toquen en ese momento (0057: la tarde anterior, de 20:00
+ *                                 a 22:30). A las 20:00 lo pide la propia base de datos (pg_cron +
+ *                                 pg_net) con la cabecera `x-push-secreto`, sin sesión de usuario.
  *
  * Cabecera `Authorization: Bearer <JWT del usuario>` (la pone `supabase.functions.invoke`).
  * Responde `{ enviadas, fallidas, borradas }`. Las suscripciones que el servicio push
@@ -181,6 +184,63 @@ async function cargarSuscripcionesPersonal(admin: SupabaseClient, trabajadorIds:
   return (data ?? []) as FilaSuscripcion[];
 }
 
+/**
+ * Recordatorios de clase (0057): la base de datos dice a quién toca avisar ahora (y lo deja apuntado
+ * para no repetirlo); aquí solo se mandan. Sin la migración, la función no existe y no se manda nada.
+ */
+async function enviarRecordatorios(admin: SupabaseClient): Promise<ResultadoEnvio & { recordatorios: number }> {
+  const total = { enviadas: 0, fallidas: 0, borradas: 0, recordatorios: 0 };
+  const { data: filas, error } = await admin.rpc('recordatorios_por_enviar');
+  if (error) {
+    if (/does not exist|could not find|schema cache/i.test(error.message)) return total;
+    throw new Error(error.message);
+  }
+  const lista = (filas ?? []) as { cliente_id: string; titulo: string; cuerpo: string; url: string; etiqueta: string }[];
+  if (lista.length === 0) return total;
+  const suscripciones = await cargarSuscripciones(admin, [...new Set(lista.map((f) => f.cliente_id))]);
+  for (const fila of lista) {
+    total.recordatorios++;
+    try {
+      const suyas = suscripciones.filter((s) => s.cliente_id === fila.cliente_id);
+      const r = await enviarATodas(suyas, { titulo: String(fila.titulo), cuerpo: resumen(String(fila.cuerpo ?? '')), url: String(fila.url || '#/'), etiqueta: String(fila.etiqueta || 'recordatorio') });
+      total.enviadas += r.enviadas;
+      total.fallidas += r.fallidas;
+      total.borradas += await borrarCaducadas(admin, r.caducadas);
+    } catch (e) {
+      console.warn('[enviar-push] Recordatorio no enviado:', (e as Error)?.message ?? e);
+      total.fallidas++;
+    }
+  }
+  return total;
+}
+
+/**
+ * Para la llamada de las 20:00 (0057): deja apuntadas en `push_interno` la dirección de esta función y la
+ * clave pública del proyecto, que es lo que la base de datos necesita para llamarla. Solo escribe si cambia.
+ */
+async function apuntarDatosDeLlamada(admin: SupabaseClient, supabaseUrl: string, clavePublica: string): Promise<void> {
+  try {
+    const url = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/enviar-push`;
+    const { data, error } = await admin.from('push_interno').select('funcion_url, clave_publica').maybeSingle();
+    if (error || !data) return; // sin la migración 0057
+    if (data.funcion_url === url && data.clave_publica === clavePublica) return;
+    await admin.from('push_interno').update({ funcion_url: url, clave_publica: clavePublica, actualizado_el: new Date().toISOString() }).eq('id', true);
+  } catch (e) {
+    console.warn('[enviar-push] No se han podido apuntar los datos de la llamada de las 20:00:', (e as Error)?.message ?? e);
+  }
+}
+
+/** ¿La petición trae el secreto que solo conocen la base de datos y esta función (0057)? */
+async function esLlamadaDeLaBase(admin: SupabaseClient, secreto: string): Promise<boolean> {
+  const { data, error } = await admin.from('push_interno').select('secreto').maybeSingle();
+  if (error || !data?.secreto) return false;
+  const suyo = String(data.secreto);
+  if (suyo.length !== secreto.length) return false;
+  let distinto = 0;
+  for (let i = 0; i < suyo.length; i++) distinto |= suyo.charCodeAt(i) ^ secreto.charCodeAt(i);
+  return distinto === 0;
+}
+
 /** Notificaciones al personal preparadas por la base de datos (cumpleaños): se mandan una vez, cuando llega su hora. */
 async function enviarPendientesPersonal(admin: SupabaseClient): Promise<ResultadoEnvio & { notificaciones: number }> {
   const total = { enviadas: 0, fallidas: 0, borradas: 0, notificaciones: 0 };
@@ -238,20 +298,38 @@ Deno.serve(async (req) => {
   }
   webpush.setVapidDetails(vapidSubject, vapidPublica, vapidPrivada);
 
-  // Cliente "como el usuario" (anon key + su JWT: pasa por RLS) para identificarlo y comprobar permisos.
-  const comoUsuario = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: authHeader } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data: { user }, error: errorUser } = await comoUsuario.auth.getUser();
-  if (errorUser || !user) return json({ error: 'Sesión no válida. Vuelve a entrar.' }, 401);
-
   // Cliente con la service role key: lee avisos, destinatarios y suscripciones de todos (no pasa por RLS).
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
+  // Llamada de las 20:00 desde la base de datos (0057): no hay usuario; vale solo para los pendientes.
+  const secreto = req.headers.get('x-push-secreto')?.trim() ?? '';
+  let deLaBase = false;
+  if (secreto) {
+    try {
+      deLaBase = await esLlamadaDeLaBase(admin, secreto);
+    } catch (e) {
+      console.warn('[enviar-push] No se ha podido comprobar el secreto:', (e as Error)?.message ?? e);
+    }
+    if (!deLaBase) return json({ error: 'No autorizado.' }, 401);
+    if (peticion.pendientes !== true) return json({ error: 'Esta llamada solo vale para los pendientes.' }, 400);
+  }
+
+  // Cliente "como el usuario" (anon key + su JWT: pasa por RLS) para identificarlo y comprobar permisos.
+  let user: { id: string } | null = null;
+  if (!deLaBase) {
+    const comoUsuario = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error: errorUser } = await comoUsuario.auth.getUser();
+    if (errorUser || !data.user) return json({ error: 'Sesión no válida. Vuelve a entrar.' }, 401);
+    user = data.user;
+    await apuntarDatosDeLlamada(admin, supabaseUrl, anonKey);
+  }
+
   try {
     // ── Prueba: solo al usuario autenticado (cliente o trabajador) ────────────
-    if (peticion.prueba === true) {
+    if (peticion.prueba === true && user) {
       const { data: cliente, error } = await admin.from('clientes').select('id, nombre').eq('user_id', user.id).eq('activo', true).maybeSingle();
       if (error) throw new Error(error.message);
       let suscripciones: FilaSuscripcion[];
@@ -301,8 +379,20 @@ Deno.serve(async (req) => {
       total.enviadas += personal.enviadas;
       total.fallidas += personal.fallidas;
       total.borradas += personal.borradas;
-      return json({ ...total, avisos: (pendientes ?? []).length, personal: personal.notificaciones });
+      // Recordatorios de clase (0057): un fallo aquí no debe tapar lo ya enviado.
+      let recordatorios = 0;
+      try {
+        const rec = await enviarRecordatorios(admin);
+        total.enviadas += rec.enviadas;
+        total.fallidas += rec.fallidas;
+        total.borradas += rec.borradas;
+        recordatorios = rec.recordatorios;
+      } catch (e) {
+        console.warn('[enviar-push] Recordatorios de clase no enviados:', (e as Error)?.message ?? e);
+      }
+      return json({ ...total, avisos: (pendientes ?? []).length, personal: personal.notificaciones, recordatorios });
     }
+    if (!user) return json({ error: 'Hace falta iniciar sesión.' }, 401);
 
     // ── Aviso: a sus destinatarios, solo desde el personal con permiso ────────
     const avisoId = typeof peticion.avisoId === 'string' ? peticion.avisoId.trim() : '';

@@ -220,6 +220,13 @@ supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=ma
 supabase functions deploy enviar-push
 ```
 
+> **Recordatorio de clase (0057).** La función manda también, con `{ pendientes: true }`, el recordatorio de
+> las clases del día siguiente (de 20:00 a 22:30). A las 20:00 la llama la propia base de datos (pg_cron +
+> pg_net, tarea `recordatorio-clases`) con la cabecera `x-push-secreto`; la dirección de la función y la
+> clave pública las apunta la función en `push_interno` la primera vez que alguien la usa tras desplegarla.
+> Tras ejecutar la migración 0057 hay que **volver a desplegar** `enviar-push` (mismo procedimiento, dejando
+> "Verify JWT" activado). Si la llamada de las 20:00 no pudiera hacerse, salen cuando alguien abre la app.
+
 ### 8.4 Probar
 
 1. Publica la app con `VAPID_PUBLIC_KEY` ya definida en GitHub (el workflow vuelve a compilarla).

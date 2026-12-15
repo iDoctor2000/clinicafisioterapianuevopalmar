@@ -228,7 +228,8 @@ select line from (
         ('0053', to_regprocedure('public._cupo_mensual(integer, date, date, date)') is not null),
         ('0054', to_regprocedure('public.cambiar_reserva(uuid, uuid)') is not null),
         ('0055', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'clientes' and column_name = 'poblacion')),
-        ('0056', to_regprocedure('public.anotar_seguimiento(uuid, text, date)') is not null))
+        ('0056', to_regprocedure('public.anotar_seguimiento(uuid, text, date)') is not null),
+        ('0057', to_regprocedure('public.recordatorios_por_enviar()') is not null))
       select case when bool_and(ok) then 'todas aplicadas, hasta la ' || max(n)
                   else '⚠️ falta ejecutar: ' || string_agg(n, ', ' order by n) filter (where not ok) end
         from m) || ' |'
@@ -266,6 +267,18 @@ select line from (
   union all select 29, '| Consultas de alumnos pendientes de responder | ' ||
       case when to_regclass('public.consultas') is null then '-'
            else (xpath('/row/n/text()', query_to_xml($q$select count(*) as n from public.consultas where estado = 'PENDIENTE'$q$, false, true, '')))[1]::text end || ' |'
+  -- 0057: recordatorios de clase (mismo número de orden que la fila anterior: sale detrás por orden alfabético).
+  union all select 29, '| Recordatorios de clase enviados en las últimas 24 horas | ' ||
+      case when to_regclass('public.recordatorios_enviados') is null then 'sin la migración 0057'
+           else (xpath('/row/t/text()', query_to_xml($q$
+             select case when count(*) = 0 then '0'
+                         else count(distinct cliente_id) || case when count(distinct cliente_id) = 1 then ' alumno' else ' alumnos' end || ', entre las ' || to_char(min(enviado_el at time zone 'Europe/Madrid'), 'HH24:MI')
+                              || ' y las ' || to_char(max(enviado_el at time zone 'Europe/Madrid'), 'HH24:MI') end
+                    || case when (select funcion_url is null from public.push_interno) then ' ℹ️ la llamada de las 20:00 aún no está lista: falta desplegar enviar-push y que alguien abra la app' else '' end as t
+               from public.recordatorios_enviados where enviado_el > now() - interval '24 hours'$q$, false, true, '')))[1]::text
+             || case when to_regclass('net._http_response') is null then ''
+                     else coalesce(' · respuesta de la última llamada: ' || (xpath('/row/c/text()', query_to_xml('select status_code as c from net._http_response order by created desc limit 1', false, true, '')))[1]::text, '') end
+      end || ' |'
   union all select 30, ''
   union all select 31, '### Vigilancia'
   union all select 32, '| Qué | Cuántos |'
