@@ -85,6 +85,8 @@ export interface FilaCliente {
   /** Columnas de 0055 (opcionales, '' por defecto). */
   codigo_postal?: string;
   poblacion?: string;
+  /** Columna de 0057 (true por defecto). La cambia solo el alumno (actualizarPreferenciasCliente). */
+  recordatorio_clases?: boolean;
 }
 export interface FilaClienteClinica {
   cliente_id: string; lesiones: string; patologias: string; observaciones: string; actualizada_por: string | null; actualizado_el: string;
@@ -360,6 +362,7 @@ export function aCliente(f: FilaCliente, clinica: FilaClienteClinica | null | un
     // Sin la migración 0055 las columnas no llegan: se dejan sin definir para no mandarlas al guardar.
     ...(f.codigo_postal !== undefined ? { codigoPostal: f.codigo_postal } : {}),
     ...(f.poblacion !== undefined ? { poblacion: f.poblacion } : {}),
+    ...(f.recordatorio_clases !== undefined ? { recordatorioClases: f.recordatorio_clases } : {}),
   };
 }
 /**
@@ -367,7 +370,7 @@ export function aCliente(f: FilaCliente, clinica: FilaClienteClinica | null | un
  * (la gestiona `actualizarFotoCliente` junto con el bucket) y sin el consentimiento (lo registran
  * `registrarConsentimiento`/`registrarConsentimientoPapel`); así guardar la ficha nunca los pisa.
  */
-export function deCliente(c: Cliente): Omit<FilaCliente, 'user_id' | 'foto_url' | 'consentimiento_el' | 'consentimiento_version' | 'consentimiento_adjunto'> {
+export function deCliente(c: Cliente): Omit<FilaCliente, 'user_id' | 'foto_url' | 'consentimiento_el' | 'consentimiento_version' | 'consentimiento_adjunto' | 'recordatorio_clases'> {
   return {
     id: c.id, nombre: c.nombre, apellidos: c.apellidos, dni: c.dni, direccion: c.direccion, email: c.email, telefono: c.telefono,
     notificaciones_push: c.notificacionesPush, activo: c.activo, alta_el: c.altaEl, baja_el: c.bajaEl,

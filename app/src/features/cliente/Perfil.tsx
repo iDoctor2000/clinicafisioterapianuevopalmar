@@ -52,6 +52,13 @@ export function Perfil() {
     return () => { vivo = false; };
   }, [modo]);
 
+  /** 0057: recordatorio de las clases la tarde anterior. */
+  const cambiarRecordatorio = async (activar: boolean) => {
+    const r = await ejecutar('actualizarPreferenciasCliente', { recordatorioClases: activar });
+    if (!r.ok) toast.error(r.error);
+    else toast.ok(activar ? 'Te recordaremos tus clases la tarde anterior.' : 'Ya no te recordaremos las clases.');
+  };
+
   const guardarPreferenciaPush = async (activar: boolean) => {
     const r = await ejecutar('actualizarPreferenciasCliente', { notificacionesPush: activar });
     if (!r.ok) toast.error(r.error);
@@ -179,6 +186,12 @@ export function Perfil() {
       <Seccion titulo="Avisos en el móvil">
         <Tarjeta className="px-5 py-1">
           <Interruptor activo={cliente.notificacionesPush} onCambio={cambiarPush} etiqueta="Recibir notificaciones en el móvil" descripcion="Te avisaremos si se cancela una clase o hay novedades." />
+          {cliente.notificacionesPush && (modo !== 'SUPABASE' || cliente.recordatorioClases !== undefined) && (
+            <Interruptor
+              activo={cliente.recordatorioClases !== false} onCambio={(v) => void cambiarRecordatorio(v)}
+              etiqueta="Recordarme mis clases" descripcion="La tarde anterior, sobre las 20:00, te avisamos de la clase del día siguiente."
+            />
+          )}
           {modo === 'SUPABASE' && <EstadoPush activo={cliente.notificacionesPush} suscrito={suscrito} ocupado={ocupadoPush} onPrueba={enviarPrueba} />}
         </Tarjeta>
       </Seccion>

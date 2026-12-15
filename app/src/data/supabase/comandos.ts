@@ -356,6 +356,7 @@ const impl: Impl = {
     if (args.fechaNacimiento !== undefined) cambios.fecha_nacimiento = args.fechaNacimiento || null;
     if (args.codigoPostal !== undefined) cambios.codigo_postal = args.codigoPostal;
     if (args.poblacion !== undefined) cambios.poblacion = args.poblacion;
+    if (args.recordatorioClases !== undefined) cambios.recordatorio_clases = args.recordatorioClases;
     if (Object.keys(cambios).length > 0) comprobar(await servidor().from('clientes').update(cambios).eq('id', sesion.clienteId));
     return () => undefined;
   },

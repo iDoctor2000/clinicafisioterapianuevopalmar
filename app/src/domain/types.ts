@@ -168,6 +168,8 @@ export interface Cliente {
   /** Código postal y población (0055, opcionales): para saber de dónde vienen los alumnos. Sin la migración, undefined. */
   codigoPostal?: string;
   poblacion?: string;
+  /** Quiere el recordatorio de sus clases la tarde anterior (0057). Sin definir = sí (o sin la migración). */
+  recordatorioClases?: boolean;
   /**
    * Instante en que el cliente aceptó la política de privacidad (en la app o firmada en papel).
    * null = consentimiento pendiente: en producción la app se lo pide antes de dejarle entrar.

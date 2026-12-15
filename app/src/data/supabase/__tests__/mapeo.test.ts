@@ -149,6 +149,12 @@ describe('clientes', () => {
     expect('codigoPostal' in sin || 'poblacion' in sin).toBe(false);
     expect('codigo_postal' in deCliente(sin) || 'poblacion' in deCliente(sin)).toBe(false);
   });
+  it('recordatorio de clases (0057): se lee, pero guardar la ficha desde el equipo no lo pisa (lo cambia solo el alumno)', () => {
+    const c = aCliente({ ...fila, recordatorio_clases: false }, undefined);
+    expect(c.recordatorioClases).toBe(false);
+    expect('recordatorio_clases' in deCliente(c)).toBe(false);
+    expect('recordatorioClases' in aCliente(fila, undefined)).toBe(false); // columna ausente (antes de 0057)
+  });
   it('foto_url (0006): se lee tal cual (ruta + ?v=) y no se escribe desde deCliente (la gestiona actualizarFotoCliente)', () => {
     const ruta = `${U1}/avatar.jpg?v=1727000000000`;
     expect(aCliente({ ...fila, foto_url: ruta }, undefined).fotoUrl).toBe(ruta);
