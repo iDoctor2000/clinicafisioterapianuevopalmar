@@ -3,6 +3,8 @@ import type {
   PortadaImagen, PremioMes, Recuperacion, RegistroAuditoria, Reserva, Trabajador, Id, ISODate,
 } from '@/domain/types';
 
+import type { Seguimiento } from '@/domain/seguimiento';
+
 /** Usuario de acceso (en producción lo gestiona Supabase Auth). */
 export interface Usuario {
   id: Id;
@@ -43,12 +45,14 @@ export interface Db {
   listaEsperaRechazos?: { claseId: Id; clienteId: Id }[];
   /** Buzón (0052): consultas de los alumnos al centro. Un alumno solo recibe las suyas; el equipo, solo quien atiende el buzón. */
   consultas?: Consulta[];
+  /** Seguimiento (0056): notas y pausas del equipo sobre los alumnos que dejan de venir. Solo lo recibe el equipo. */
+  seguimientos?: Seguimiento[];
 }
 
 import type { Tarifa } from '@/domain/types';
 
 /** Versión de la instantánea persistida en demo: al cambiar, la demo se regenera desde el seed. */
-export const DB_VERSION = 6;
+export const DB_VERSION = 7;
 
 let contador = 0;
 export function nuevoId(prefijo = 'id'): Id {

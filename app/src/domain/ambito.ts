@@ -100,7 +100,7 @@ export function alcanceAvisos(db: DatosAmbito & { avisos: Aviso[] }, sesion: Ses
  */
 export function recortarAlAmbito<T extends DatosAmbito & {
   clientes: Cliente[]; plantillas: PlantillaClase[]; avisos: Aviso[];
-  contratos: { clienteId: Id }[]; recuperaciones: { clienteId: Id }[]; lecturas: { clienteId: Id }[]; pagos?: { clienteId: Id }[];
+  contratos: { clienteId: Id }[]; recuperaciones: { clienteId: Id }[]; lecturas: { clienteId: Id }[]; pagos?: { clienteId: Id }[]; seguimientos?: { clienteId: Id }[];
 }>(db: T, sesion: Sesion | null): T {
   const alumnos = alumnosDe(db, sesion);
   if (alumnos === null) return db;
@@ -117,5 +117,6 @@ export function recortarAlAmbito<T extends DatosAmbito & {
     lecturas: db.lecturas.filter((l) => alumnos.has(l.clienteId)),
     avisos: alcanceAvisos(db, sesion),
     ...(db.pagos ? { pagos: db.pagos.filter((p) => alumnos.has(p.clienteId)) } : {}),
+    ...(db.seguimientos ? { seguimientos: db.seguimientos.filter((s) => alumnos.has(s.clienteId)) } : {}),
   };
 }

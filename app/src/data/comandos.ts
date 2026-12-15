@@ -25,6 +25,7 @@ import { cobrosDeRenovacion } from '@/domain/renovaciones';
 import { mesDe } from '@/domain/cobros';
 import { portadaOrdenada } from './selectores';
 import { MENSAJE_DNI_REPETIDO } from './supabase/mensajes';
+import { errorDeSeguimiento, type Seguimiento } from '@/domain/seguimiento';
 
 export type Resultado<T = void> = { ok: true; db: Db; valor: T } | { ok: false; error: string };
 
@@ -1398,6 +1399,37 @@ export function leerConsulta(ctx: Ctx, args: { consultaId: Id }): Resultado<void
   const yaLeidos = new Set(db.lecturas.filter((l) => l.clienteId === sesion.clienteId).map((l) => l.avisoId));
   const lecturas = db.avisos.filter((a) => a.consultaId === consulta.id && !yaLeidos.has(a.id)).map((a) => ({ avisoId: a.id, clienteId: sesion.clienteId, leidoEl: instante }));
   return ok({ ...db, lecturas: [...db.lecturas, ...lecturas], consultas: (db.consultas ?? []).map((c) => (c.id === consulta.id ? { ...c, leidaClienteEl: instante } : c)) }, undefined);
+}
+
+// ---------------------------------------------------------------------------
+// Seguimiento de los alumnos que dejan de venir (0056)
+// ---------------------------------------------------------------------------
+
+const MENSAJE_SIN_SEGUIMIENTO = 'No tienes permiso para apuntar el seguimiento de este alumno.';
+
+/** Espejo de anotar_seguimiento: una nota y/o hasta cuándo no avisar de ese alumno. */
+export function anotarSeguimiento(ctx: Ctx, args: { clienteId: Id; nota: string; pausaHasta: ISODate | null }): Resultado<void> {
+  const { db, sesion, ahora } = ctx;
+  if (exigir(sesion, 'CLIENTES_EDITAR') || !esAlumnoMio(db, sesion, args.clienteId)) return fallo(MENSAJE_SIN_SEGUIMIENTO);
+  if (!db.clientes.some((c) => c.id === args.clienteId)) return fallo('El alumno no existe.');
+  const error = errorDeSeguimiento(args.nota, args.pausaHasta, aISODate(ahora));
+  if (error) return fallo(error);
+  const nuevo: Seguimiento = {
+    id: nuevoId('seg'), clienteId: args.clienteId, nota: args.nota.trim(), pausaHasta: args.pausaHasta, creadoEl: ahora.toISOString(),
+    creadoPor: sesion.tipo === 'TRABAJADOR' ? sesion.trabajadorId : null,
+  };
+  const detalle = args.pausaHasta ? `Sin avisar hasta el ${args.pausaHasta.split('-').reverse().join('/')}` : 'Nota de seguimiento';
+  return ok(auditar({ ...db, seguimientos: [nuevo, ...(db.seguimientos ?? [])] }, sesion, ahora, 'ANOTAR_SEGUIMIENTO', 'cliente', args.clienteId, detalle), undefined);
+}
+
+/** Espejo de quitar_pausa_seguimiento: vuelve a avisarse de ese alumno; sus notas se conservan. */
+export function quitarPausaSeguimiento(ctx: Ctx, args: { clienteId: Id }): Resultado<void> {
+  const { db, sesion, ahora } = ctx;
+  if (exigir(sesion, 'CLIENTES_EDITAR') || !esAlumnoMio(db, sesion, args.clienteId)) return fallo(MENSAJE_SIN_SEGUIMIENTO);
+  const lista = db.seguimientos ?? [];
+  if (!lista.some((s) => s.clienteId === args.clienteId && s.pausaHasta)) return ok(db, undefined);
+  const nuevo: Db = { ...db, seguimientos: lista.map((s) => (s.clienteId === args.clienteId && s.pausaHasta ? { ...s, pausaHasta: null } : s)) };
+  return ok(auditar(nuevo, sesion, ahora, 'ANOTAR_SEGUIMIENTO', 'cliente', args.clienteId, 'Se vuelve a avisar'), undefined);
 }
 
 /** Cada persona del buzón decide si le suena el móvil con las consultas nuevas. */

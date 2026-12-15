@@ -14,6 +14,7 @@ import { esCumpleanos } from '@/domain/logros';
 import { AvatarCliente, BloqueRestringido, Dato, Encabezado, Pestanas, fechaMedia, instanteCorto } from './comunes';
 import { SelectorFoto } from '@/features/comun/SelectorFoto';
 import { FormularioCliente, type DatosCliente } from './Clientes';
+import { NotasSeguimiento } from './Seguimiento';
 import { premiosDe } from './ClienteDelMes';
 import { PestanaReservas, PestanaTarifa } from './FichaTarifaReservas';
 import { ChipConsentimiento, HojaConsentimiento, HojaRegistrarPapel } from './Consentimientos';
@@ -101,6 +102,8 @@ function PestanaDatos({ cliente, onFoto }: { cliente: Cliente; onFoto: () => voi
   const [editando, setEditando] = useState(false);
   const [papel, setPapel] = useState(false);
   const [verConsentimiento, setVerConsentimiento] = useState(false);
+  // Seguimiento (0056): lo que el equipo apuntó cuando dejó de venir, de lo más reciente a lo más antiguo.
+  const seguimiento = (db.seguimientos ?? []).filter((s) => s.clienteId === cliente.id).sort((a, b) => b.creadoEl.localeCompare(a.creadoEl));
   const guardar = async (d: DatosCliente) => {
     const r = await ejecutar('guardarCliente', { cliente: { ...cliente, ...d } });
     if (r.ok) { toast.ok('Datos guardados.'); setEditando(false); } else toast.error(r.error);
@@ -136,6 +139,7 @@ function PestanaDatos({ cliente, onFoto }: { cliente: Cliente; onFoto: () => voi
         <Dato etiqueta="Notificaciones">{cliente.notificacionesPush ? 'Activadas' : 'Desactivadas'}</Dato>
         <Dato etiqueta="Estado">{cliente.activo ? 'Activo' : 'Baja'}</Dato>
         <Dato etiqueta="Foto">{cliente.fotoUrl ? 'Con foto' : 'Sin foto (se muestran las iniciales)'}</Dato>
+        {seguimiento.length > 0 && <Dato etiqueta="Seguimiento (notas del equipo)" className="sm:col-span-2"><NotasSeguimiento notas={seguimiento} db={db} max={3} /></Dato>}
         <Dato etiqueta="Protección de datos" className="sm:col-span-2">
           <span className="inline-flex items-center gap-2 flex-wrap">
             <ChipConsentimiento cliente={cliente} onClick={() => setVerConsentimiento(true)} />

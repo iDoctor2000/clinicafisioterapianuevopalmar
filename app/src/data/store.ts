@@ -7,7 +7,7 @@ import * as comandos from './comandos';
 import { generarClasesPendientes, type Ctx, type Resultado } from './comandos';
 import type { ArgsComando, NombreComando, ValorComando } from './tiposComandos';
 import { hayServidor, servidor } from './supabase/cliente';
-import { cargarConsultas, cargarDb, cargarLecturas, cargarPagos } from './supabase/cargar';
+import { cargarConsultas, cargarDb, cargarLecturas, cargarPagos, cargarSeguimientos } from './supabase/cargar';
 import { ejecutarRemoto } from './supabase/comandos';
 import * as auth from './supabase/auth';
 import { alRegistrarError, esStandalone, registrar } from '@/lib/diagnostico';
@@ -112,6 +112,9 @@ const recargaParcial: { [K in NombreComando]?: (db: Db) => Promise<Db> } = {
     const [consultas, lecturas] = await Promise.all([cargarConsultas(), cargarLecturas()]);
     return { ...db, consultas, lecturas };
   },
+  // Seguimiento (0056): apuntar una nota o una pausa solo cambia esa tabla.
+  anotarSeguimiento: async (db) => ({ ...db, seguimientos: await cargarSeguimientos() }),
+  quitarPausaSeguimiento: async (db) => ({ ...db, seguimientos: await cargarSeguimientos() }),
 };
 
 /**

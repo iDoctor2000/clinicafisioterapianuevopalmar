@@ -83,6 +83,7 @@
     <tr><td>Cambiar las fotos que ven los alumnos al abrir la app</td><td>App → Ajustes → Fotos de la portada</td><td>13</td></tr>
     <tr><td>Dar de alta a un alumno y ponerle tarifa</td><td>App → Clientes → Nuevo cliente; luego su ficha → Tarifa → Nueva contratación</td><td>7</td></tr>
     <tr><td>Cambiar la fecha de fin, las clases fijas o la forma de pago de un alumno</td><td>App → su ficha → Tarifa → Editar contratación</td><td>7</td></tr>
+    <tr><td>Ver qué alumnos llevan semanas sin venir y apuntar que les he llamado</td><td>App → Más → Seguimiento</td><td>7</td></tr>
     <tr><td>Apuntar que un alumno ha pagado un mes</td><td>App → su ficha → Tarifa → tarjeta Cobros → Cobrar</td><td>7</td></tr>
     <tr><td>Saber quién tiene pagos pendientes</td><td>App → Clientes: los que deben salen con la etiqueta roja "Pago pendiente"</td><td>7</td></tr>
     <tr><td>Poner o cambiar el precio de una tarifa y su oferta trimestral</td><td>App → Tarifas → la tarifa → Precio y Descripción</td><td>8</td></tr>
@@ -187,7 +188,7 @@
     <li><strong>Las cifras del día:</strong> cuántas clases hay, cuántos alumnos apuntados, plazas libres y cuántos esperan en lista de espera.</li>
     <li><strong>Ahora en clase / Siguiente clase:</strong> quién viene, con su foto, y a quién tener un detalle: <em>🎂 Cumple hoy</em>, <em>Primera clase</em> (alta reciente), <em>Vuelve tras 4 semanas</em> o <em>🎉 Su clase 50</em>.</li>
     <li><strong>Clases de hoy:</strong> cada una con <em>Terminada</em>, <em>En curso</em> o <em>Próxima</em>, las plazas y si <em>falta pasar lista</em>. Al tocarla se abre su ficha.</li>
-    <li><strong>Para mirar:</strong> las consultas de alumnos sin responder (solo a quien atiende el buzón), alumnos de horario fijo que no tienen plaza esta semana porque su clase está completa (y en qué puesto de la lista de espera están), clases de los últimos 7 días sin pasar lista y alumnos nuevos de la semana. Si no hay nada, pone <em>"Todo en orden"</em>.</li>
+    <li><strong>Para mirar:</strong> los alumnos que llevan tiempo sin venir (lleva a Seguimiento, capítulo 7), las consultas de alumnos sin responder (solo a quien atiende el buzón), alumnos de horario fijo que no tienen plaza esta semana porque su clase está completa (y en qué puesto de la lista de espera están), clases de los últimos 7 días sin pasar lista y alumnos nuevos de la semana. Si no hay nada, pone <em>"Todo en orden"</em>.</li>
     <li><strong>Mañana:</strong> cuántas clases hay, a qué hora es la primera y cuántos alumnos van.</li>
   </ul>
   <p>Un monitor con ámbito "Solo sus clases" ve solo lo suyo.</p>
@@ -286,6 +287,20 @@
     <div class="t">"Pago pendiente"</div>
     <p>Cuando llega la fecha de un cobro y no está marcado como cobrado, el cliente sale con la etiqueta roja <strong>Pago pendiente</strong> en la lista de clientes y en su ficha. Así, de un vistazo, sabes a quién hay que recordárselo.</p>
   </div>
+  <h3>Seguimiento: alumnos que dejan de venir</h3>
+  <p>Un alumno casi nunca avisa de que lo deja: simplemente deja de venir, y cuando termina su tarifa ya es tarde. En <strong>Más → Seguimiento</strong> (en ordenador, en la barra lateral) la app te dice a quién conviene llamar <strong>antes</strong> de que se dé de baja. También sale el aviso en "El día de hoy".</p>
+  <ul>
+    <li><strong>Quién sale:</strong> los alumnos con la tarifa activa que llevan <strong>2 semanas o más sin venir a ninguna clase</strong> (con bono, 4 semanas), y los que han <strong>faltado sin avisar 2 veces o más</strong> en las últimas 4 semanas. Los días que el centro cierra (vacaciones, festivos) no cuentan, así que después de un cierre no sale todo el mundo.</li>
+    <li><strong>Qué ves de cada uno:</strong> cuánto lleva sin venir, su última clase, si tiene alguna reservada, si es un alumno nuevo (son los que más se pierden) y los botones <span class="btn claro">Llamar</span> y <span class="btn claro">WhatsApp</span>.</li>
+    <li><strong>Cuando hayas hablado con él o ella:</strong> toca <span class="btn">Apuntar que he hablado</span>, escribe lo que te ha dicho ("está de viaje, vuelve en enero") y elige hasta cuándo no hace falta volver a avisar (2 semanas, 1 mes, 3 meses u otra fecha). El alumno pasa a <strong>En pausa</strong> y deja de salir en la lista hasta esa fecha. Si te equivocas, en "En pausa" tienes <span class="btn claro">Volver a avisar</span>.</li>
+    <li><strong>Sale de la lista solo</strong> en cuanto vuelve a una clase. Y si pasa la fecha de la pausa y sigue sin venir, vuelve a aparecer.</li>
+    <li>Las notas solo las ve el equipo (el alumno no) y quedan también en su ficha, en <strong>Datos</strong>. No escribas ahí lesiones ni cosas de salud: eso va en la pestaña Clínica.</li>
+  </ul>
+  <div class="caja">
+    <div class="t">Depende de pasar lista</div>
+    <p>La app cuenta que un alumno vino si tenía la clase reservada y nadie marcó "No asiste". Si no se pasa lista, quien falta sin cancelar parece que viene. Otro motivo más para pasar lista siempre.</p>
+  </div>
+
   <h3>Lo demás que hay en la ficha</h3>
   <ul>
     <li><strong>Foto:</strong> <em>Poner foto</em> / <em>Cambiar foto</em>. El propio cliente también puede ponerla desde su perfil.</li>

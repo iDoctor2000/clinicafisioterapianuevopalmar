@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, Bell, CalendarDays, CircleHelp, ClipboardList, Globe, Inbox, LogOut, Settings, ShieldCheck, Sun, Tags, Users, UserCog, type LucideIcon, Trophy, Wallet } from 'lucide-react';
+import { BarChart3, Bell, CalendarDays, CircleHelp, ClipboardList, Globe, HeartHandshake, Inbox, LogOut, Settings, ShieldCheck, Sun, Tags, Users, UserCog, type LucideIcon, Trophy, Wallet } from 'lucide-react';
 import { useStore } from '@/data/store';
 import { atiendeBuzon, tienePermiso, veFinanzas, type Permiso, type Sesion } from '@/domain/types';
 import { consultasPendientes } from '@/domain/buzon';
+import { limitadoASusClases } from '@/domain/ambito';
 import { CabeceraCapa, MenuLateral, manualAyuda, type ItemMenu } from '@/ui';
 import { Avatar } from '@/ui/Avatar';
 import { cn } from '@/lib/cn';
@@ -14,6 +15,7 @@ interface Item {
   /** Solo para el rol ADMIN (equipo y ajustes). */ soloAdmin?: boolean;
   /** Solo para quien ve las finanzas (0024); para el resto no existe. */ soloFinanzas?: boolean;
   /** Solo para quien atiende el buzón de los alumnos (0052); para el resto no existe. */ soloBuzon?: boolean;
+  /** Solo para quien ve a todos los alumnos del centro (no para el ámbito "sus clases"). */ soloCentro?: boolean;
 }
 
 const items: Item[] = [
@@ -22,6 +24,7 @@ const items: Item[] = [
   { to: '/clientes', etiqueta: 'Clientes', icono: Users, permiso: 'CLIENTES_VER', principal: true },
   { to: '/horarios', etiqueta: 'Horarios', icono: ClipboardList, permiso: null, principal: true }, // 0038: todos lo ven; solo quien gestiona el horario lo edita
   { to: '/avisos', etiqueta: 'Avisos', icono: Bell, permiso: 'AVISOS_ENVIAR', principal: true },
+  { to: '/seguimiento', etiqueta: 'Seguimiento', icono: HeartHandshake, permiso: 'CLIENTES_VER', soloCentro: true },
   { to: '/buzon', etiqueta: 'Buzón', icono: Inbox, permiso: null, soloBuzon: true },
   { to: '/tarifas', etiqueta: 'Tarifas', icono: Tags, permiso: 'TARIFAS_GESTIONAR' },
   { to: '/estadisticas', etiqueta: 'Estadísticas', icono: BarChart3, permiso: 'ESTADISTICAS_VER' },
@@ -34,7 +37,8 @@ const items: Item[] = [
 const ROL = { ADMIN: 'Administrador', MONITOR: 'Monitor/a', RECEPCION: 'Recepción' } as const;
 
 /** Un item es visible si el trabajador tiene su permiso y, si es solo para ADMIN, tiene ese rol. */
-export function itemVisible(item: Item, sesion: Sesion | null): boolean {
+export function itemVisible(item: Item, sesion: Sesion | null, limitado = false): boolean {
+  if (item.soloCentro && limitado) return false;
   if (item.soloAdmin && !(sesion?.tipo === 'TRABAJADOR' && sesion.rol === 'ADMIN')) return false;
   if (item.soloFinanzas && !veFinanzas(sesion)) return false;
   if (item.soloBuzon && !atiendeBuzon(sesion)) return false;
@@ -52,7 +56,7 @@ export function CapaTrabajador() {
   const loc = useLocation();
   const [menu, setMenu] = useState(false);
   const cerrarMenu = useCallback(() => setMenu(false), []);
-  const visibles = items.filter((i) => itemVisible(i, sesion));
+  const visibles = items.filter((i) => itemVisible(i, sesion, limitadoASusClases(db, sesion)));
   const enMovil = visibles.filter((i) => i.principal).slice(0, 4);
   const trabajador = sesion?.tipo === 'TRABAJADOR' ? db.trabajadores.find((t) => t.id === sesion.trabajadorId) : undefined;
   const rol = sesion?.tipo === 'TRABAJADOR' ? ROL[sesion.rol] : '';
