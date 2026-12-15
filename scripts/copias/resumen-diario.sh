@@ -277,7 +277,8 @@ select line from (
                     || case when (select funcion_url is null from public.push_interno) then ' ℹ️ la llamada de las 20:00 aún no está lista: falta desplegar enviar-push y que alguien abra la app' else '' end as t
                from public.recordatorios_enviados where enviado_el > now() - interval '24 hours'$q$, false, true, '')))[1]::text
              || case when to_regclass('net._http_response') is null then ''
-                     else coalesce(' · respuesta de la última llamada: ' || (xpath('/row/c/text()', query_to_xml('select status_code as c from net._http_response order by created desc limit 1', false, true, '')))[1]::text, '') end
+                     -- Con array_agg siempre hay una fila (sin llamadas, con el valor vacío): query_to_xml sin filas da '' y xpath falla.
+                     else coalesce(' · respuesta de la última llamada: ' || (xpath('/row/c/text()', query_to_xml('select (array_agg(status_code order by created desc))[1] as c from net._http_response', false, true, '')))[1]::text, '') end
       end || ' |'
   union all select 30, ''
   union all select 31, '### Vigilancia'
