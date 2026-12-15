@@ -233,12 +233,16 @@ select line from (
       select case when bool_and(ok) then 'todas aplicadas, hasta la ' || max(n)
                   else '⚠️ falta ejecutar: ' || string_agg(n, ', ' order by n) filter (where not ok) end
         from m) || ' |'
-  -- Tareas programadas en la base de datos (pg_cron): el mantenimiento nocturno y la notificación de cumpleaños (0026).
+  -- Tareas programadas en la base de datos (pg_cron): el mantenimiento nocturno, la notificación de cumpleaños (0026)
+  -- y, desde la 0057, la llamada de las 20:00 para los recordatorios de clase.
   union all select 23, '| Tareas automáticas programadas | ' || (
       case when to_regclass('cron.job') is null then 'sin pg_cron'
            else coalesce((select string_agg(jobname || case when active then '' else ' (pausada) ⚠️' end, ', ' order by jobname)
-                            from cron.job where jobname in ('mantenimiento-diario', 'push-cumpleanos')), '⚠️ ninguna')
-                || case when (select count(*) from cron.job where jobname in ('mantenimiento-diario', 'push-cumpleanos')) < 2 then ' ⚠️ falta alguna' else '' end
+                            from cron.job where jobname in ('mantenimiento-diario', 'push-cumpleanos', 'recordatorio-clases')), '⚠️ ninguna')
+                || case when (select count(*) from cron.job where jobname in ('mantenimiento-diario', 'push-cumpleanos', 'recordatorio-clases'))
+                             < case when to_regclass('public.recordatorios_enviados') is null then 2 else 3 end then ' ⚠️ falta alguna' else '' end
+                || case when to_regclass('public.recordatorios_enviados') is not null and to_regproc('net.http_post') is null
+                        then ' ℹ️ sin pg_net: los recordatorios salen cuando alguien abre la app' else '' end
       end) || ' |'
   -- La función enviar-push usa el rol service_role: sin permiso de lectura no sale ninguna notificación (0027).
   union all select 25, '| La función de notificaciones puede leer los avisos | ' ||
