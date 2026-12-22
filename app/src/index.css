@@ -51,10 +51,24 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes nieve {
-  0% { transform: translateY(-3rem) rotate(0deg); opacity: 0; }
-  10% { opacity: 0.9; }
-  100% { transform: translateY(70vh) rotate(180deg); opacity: 0; }
+/* Nevada de fondo de la felicitación de Navidad: copos que caen por toda la pantalla. */
+@keyframes nevar {
+  from { transform: translate3d(0, -12vh, 0) rotate(0deg); }
+  to { transform: translate3d(var(--deriva, 0px), 112vh, 0) rotate(240deg); }
+}
+.copo {
+  position: absolute;
+  top: 0;
+  color: #fff;
+  line-height: 1;
+  text-shadow: 0 0 6px rgba(255, 255, 255, 0.55);
+  animation: nevar linear infinite;
+  will-change: transform;
+}
+/* Dentro de la tarjeta (fondo claro): copos de color arena, por detrás del texto. */
+.copo-arena { color: #c4b19d; text-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .copo { animation: none; top: var(--quieto, 20%); }
 }
 
 @keyframes globo {

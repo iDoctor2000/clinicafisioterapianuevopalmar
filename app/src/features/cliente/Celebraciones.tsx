@@ -148,7 +148,9 @@ export function Celebraciones() {
     return (
       <TarjetaNavidad
         nombre={cliente.nombre} anioNuevo={paso.anioNuevo} frase={fraseNavidad(resumenAnual(clases, paso.anio), paso.anioNuevo)}
-        mensaje={db.config.mensajeNavidad?.trim() || (paso.anioNuevo ? MENSAJE_ANIO_NUEVO_POR_DEFECTO : MENSAJE_NAVIDAD_POR_DEFECTO)} onVerAnio={paso.conResumen ? verAnio : undefined} onCerrar={siguiente}
+        mensaje={db.config.mensajeNavidad?.trim() || (paso.anioNuevo ? MENSAJE_ANIO_NUEVO_POR_DEFECTO : MENSAJE_NAVIDAD_POR_DEFECTO)}
+        medallaEnero={!calcularMedallas(clases, { cupoSemanal: cupoSemanal(tarifa), hoy }).find((e) => e.medalla.id === 'enero')?.conseguida}
+        onVerAnio={paso.conResumen ? verAnio : undefined} onCerrar={siguiente}
       />
     );
   }
