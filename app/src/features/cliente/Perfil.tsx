@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { BellRing, Camera, Download, LogOut, MoreVertical, Share, ShieldCheck, Smartphone } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { BellRing, Camera, Download, LogOut, ShieldCheck, Smartphone } from 'lucide-react';
 import { useModo, useStore } from '@/data/store';
 import { nombreCompleto } from '@/data/selectores';
-import { borrarSuscripcionPush, guardarSuscripcionPush, invocarEnvioPush } from '@/data/supabase/push';
-import { cancelarSuscripcion, clavePublicaVapid, estadoPermiso, iosSinInstalar, soportaPush, suscribir, suscripcionActual } from '@/lib/push';
+import { invocarEnvioPush } from '@/data/supabase/push';
+import { estadoPermiso, iosSinInstalar, soportaPush } from '@/lib/push';
 import { CATEGORIA_LABEL } from '@/domain/types';
 import { SEMANAS_POR_MES } from '@/domain/rules';
 import { Boton, Chip, Entrada, Hoja, Interruptor, Tarjeta, toast } from '@/ui';
@@ -17,6 +17,7 @@ import { format } from 'date-fns';
 import { FichaActividad } from '@/features/comun/FichaActividad';
 import { estaInstalada, instalarDirecto } from '@/lib/instalacion';
 import { MisLogros } from './Celebraciones';
+import { HojaInstalar, MENSAJE_PERMISO_DENEGADO, MENSAJE_SIN_SOPORTE, useAvisosMovil } from './avisosMovil';
 import { MAX_CODIGO_POSTAL, MAX_POBLACION, limpiarCodigoPostal, limpiarTexto } from '@/domain/poblacion';
 
 export function Perfil() {
@@ -24,11 +25,9 @@ export function Perfil() {
   const ejecutar = useStore((s) => s.ejecutar);
   const cerrarSesion = useStore((s) => s.cerrarSesion);
   const modo = useModo();
-  /** Solo SUPABASE: este navegador tiene una suscripción push activa (null = aún no comprobado). */
-  const [suscrito, setSuscrito] = useState<boolean | null>(null);
-  const [ocupadoPush, setOcupadoPush] = useState(false);
   const [form, setForm] = useState({ telefono: cliente.telefono, email: cliente.email, direccion: cliente.direccion, codigoPostal: cliente.codigoPostal ?? '', poblacion: cliente.poblacion ?? '', fechaNacimiento: cliente.fechaNacimiento ?? '' });
   const [hoja, setHoja] = useState<'INSTALAR' | 'SALIR' | 'FOTO' | null>(null);
+  const { suscrito, setSuscrito, ocupado: ocupadoPush, setOcupado: setOcupadoPush, cambiarPush } = useAvisosMovil(() => setHoja('INSTALAR'));
   const cpCambiado = form.codigoPostal !== (cliente.codigoPostal ?? '');
   const poblacionCambiada = form.poblacion !== (cliente.poblacion ?? '');
   const cambiado = form.telefono !== cliente.telefono || form.email !== cliente.email || form.direccion !== cliente.direccion || cpCambiado || poblacionCambiada || form.fechaNacimiento !== (cliente.fechaNacimiento ?? '');
@@ -45,13 +44,6 @@ export function Perfil() {
     else toast.error(r.error);
   };
 
-  useEffect(() => {
-    if (modo !== 'SUPABASE') return;
-    let vivo = true;
-    void suscripcionActual().then((s) => { if (vivo) setSuscrito(s !== null); });
-    return () => { vivo = false; };
-  }, [modo]);
-
   /** 0057: recordatorio de las clases la tarde anterior. */
   const cambiarRecordatorio = async (activar: boolean) => {
     const r = await ejecutar('actualizarPreferenciasCliente', { recordatorioClases: activar });
@@ -59,75 +51,6 @@ export function Perfil() {
     else toast.ok(activar ? 'Te recordaremos tus clases la tarde anterior.' : 'Ya no te recordaremos las clases.');
   };
 
-  const guardarPreferenciaPush = async (activar: boolean) => {
-    const r = await ejecutar('actualizarPreferenciasCliente', { notificacionesPush: activar });
-    if (!r.ok) toast.error(r.error);
-    return r.ok;
-  };
-
-  /** DEMO: no hay servidor que envíe nada; solo pedimos permiso y guardamos la preferencia. */
-  const cambiarPushDemo = async (activar: boolean) => {
-    if (activar && typeof Notification !== 'undefined') {
-      try {
-        const permiso = await Notification.requestPermission();
-        if (permiso === 'granted') toast.ok('Recibirás los avisos del centro en este móvil.');
-        else if (permiso === 'denied') toast.error(MENSAJE_PERMISO_DENEGADO);
-        else toast.info('No has dado permiso para los avisos. Puedes activarlos más tarde.');
-      } catch {
-        toast.info(MENSAJE_SIN_SOPORTE);
-      }
-    } else if (activar) {
-      toast.info(MENSAJE_SIN_SOPORTE);
-    } else {
-      toast.ok('Ya no recibirás avisos en el móvil.');
-    }
-    await guardarPreferenciaPush(activar);
-  };
-
-  /** SUPABASE: suscripción Web Push real guardada en `suscripciones_push`. */
-  const cambiarPushReal = async (activar: boolean) => {
-    if (!activar) {
-      setOcupadoPush(true);
-      try {
-        const endpoint = await cancelarSuscripcion().catch(() => null);
-        if (endpoint) await borrarSuscripcionPush(endpoint);
-        setSuscrito(false);
-        if (await guardarPreferenciaPush(false)) toast.ok('Ya no recibirás avisos en el móvil.');
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'No se ha podido desactivar.');
-      } finally {
-        setOcupadoPush(false);
-      }
-      return;
-    }
-    if (iosSinInstalar()) {
-      toast.info('En iPhone y iPad, primero instala la app en la pantalla de inicio.');
-      setHoja('INSTALAR');
-      return;
-    }
-    if (!soportaPush()) { toast.error(MENSAJE_SIN_SOPORTE); return; }
-    if (estadoPermiso() === 'denied') { toast.error(MENSAJE_PERMISO_DENEGADO); return; }
-    if (!clavePublicaVapid()) { toast.error('Las notificaciones aún no están configuradas. Avísanos en recepción.'); return; }
-    setOcupadoPush(true);
-    try {
-      const s = await suscribir(clavePublicaVapid());
-      await guardarSuscripcionPush(cliente.id, s);
-      setSuscrito(true);
-      if (await guardarPreferenciaPush(true)) toast.ok('Recibirás los avisos del centro en este móvil.');
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : '';
-      if (msg === 'PERMISO_DENEGADO') toast.error(MENSAJE_PERMISO_DENEGADO);
-      else if (msg === 'PERMISO_NO_CONCEDIDO') toast.info('No has dado permiso para los avisos. Puedes activarlos más tarde.');
-      else toast.error(msg || 'No se han podido activar las notificaciones en este móvil.');
-    } finally {
-      setOcupadoPush(false);
-    }
-  };
-
-  const cambiarPush = (activar: boolean) => {
-    if (ocupadoPush) return;
-    return modo === 'SUPABASE' ? cambiarPushReal(activar) : cambiarPushDemo(activar);
-  };
 
   const enviarPrueba = async () => {
     setOcupadoPush(true);
@@ -278,28 +201,7 @@ export function Perfil() {
         )}
       </section>
 
-      <Hoja abierta={hoja === 'INSTALAR'} onCerrar={() => setHoja(null)} titulo="Instalar la app">
-        <p className="text-ink-soft">Sigue estos pasos según tu móvil. Solo hay que hacerlo una vez.</p>
-        <div className="mt-4 space-y-4">
-          <Tarjeta className="p-4 bg-sand border-0 shadow-none">
-            <p className="font-semibold text-lg mb-2">iPhone o iPad (Safari)</p>
-            <ol className="space-y-2 list-decimal pl-5">
-              <li>Toca el botón <span className="inline-flex items-center gap-1 font-semibold"><Share className="h-4 w-4" /> Compartir</span> en la parte de abajo de la pantalla.</li>
-              <li>Baja y elige <span className="font-semibold">"Añadir a pantalla de inicio"</span>.</li>
-              <li>Toca <span className="font-semibold">"Añadir"</span>. ¡Listo!</li>
-            </ol>
-          </Tarjeta>
-          <Tarjeta className="p-4 bg-sand border-0 shadow-none">
-            <p className="font-semibold text-lg mb-2">Android (Chrome)</p>
-            <ol className="space-y-2 list-decimal pl-5">
-              <li>Toca el menú <span className="inline-flex items-center gap-1 font-semibold"><MoreVertical className="h-4 w-4" /> (tres puntos)</span> arriba a la derecha.</li>
-              <li>Elige <span className="font-semibold">"Instalar aplicación"</span> o <span className="font-semibold">"Añadir a pantalla de inicio"</span>.</li>
-              <li>Confirma con <span className="font-semibold">"Instalar"</span>. ¡Listo!</li>
-            </ol>
-          </Tarjeta>
-        </div>
-        <Boton ancho tamano="lg" className="mt-5" onClick={() => setHoja(null)}>Entendido</Boton>
-      </Hoja>
+      <HojaInstalar abierta={hoja === 'INSTALAR'} onCerrar={() => setHoja(null)} />
 
       <SelectorFoto abierta={hoja === 'FOTO'} onCerrar={() => setHoja(null)} cliente={cliente} propio />
 
@@ -317,10 +219,6 @@ export function Perfil() {
 function fechaConsentimiento(iso: string): string {
   try { return format(new Date(iso), 'dd/MM/yyyy'); } catch { return iso; }
 }
-
-const MENSAJE_SIN_SOPORTE = 'Este navegador no permite notificaciones. Prueba con Chrome (Android) o instala la app en la pantalla de inicio (iPhone).';
-const MENSAJE_PERMISO_DENEGADO =
-  'El navegador tiene bloqueadas las notificaciones de esta app. Para permitirlas: toca el candado o el menú del navegador → Permisos (o Ajustes del sitio) → Notificaciones → Permitir, y vuelve a activar el interruptor.';
 
 /** Estado de la suscripción de este navegador y botón de prueba (solo con suscripción activa). */
 function EstadoPush({ activo, suscrito, ocupado, onPrueba }: { activo: boolean; suscrito: boolean | null; ocupado: boolean; onPrueba: () => void }) {
