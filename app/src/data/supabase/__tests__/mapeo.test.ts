@@ -49,6 +49,14 @@ describe('config_centro', () => {
     });
     expect(deDiasCierre(c.diasCierre)).toEqual([{ fecha: '2026-01-01', motivo: 'Año nuevo' }, { fecha: '2026-12-25', motivo: 'Navidad' }]);
   });
+  it('felicitación de Navidad (0058): ida y vuelta; sin la migración no se lee ni se manda', () => {
+    const c = aConfig({ ...fila, navidad_activa: false, mensaje_navidad: 'Felices fiestas' }, []);
+    expect([c.navidadActiva, c.mensajeNavidad]).toEqual([false, 'Felices fiestas']);
+    expect(deConfig(c)).toMatchObject({ navidad_activa: false, mensaje_navidad: 'Felices fiestas' });
+    const sin = aConfig(fila, []); // columnas ausentes (antes de 0058)
+    expect('navidadActiva' in sin || 'mensajeNavidad' in sin).toBe(false);
+    expect('navidad_activa' in deConfig(sin) || 'mensaje_navidad' in deConfig(sin)).toBe(false);
+  });
   it('solo incluye las columnas presentes en el parcial', () => {
     expect(deConfig({ diasVentanaReserva: 7 })).toEqual({ dias_ventana_reserva: 7 });
     expect(deConfig({ diasCierre: [] })).toEqual({});

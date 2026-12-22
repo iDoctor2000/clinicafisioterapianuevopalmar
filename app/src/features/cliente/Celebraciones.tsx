@@ -1,6 +1,6 @@
 /**
  * Sorpresas del alumno al abrir la app, por orden: felicitación de cumpleaños, medallas
- * nuevas y "Tu año en Pilates" (en su ventana de fechas). Cada una sale una sola vez en
+ * nuevas, felicitación de Navidad (del 24/12 al 06/01) y "Tu año en Pilates" (en su ventana de fechas). Cada una sale una sola vez en
  * este dispositivo (se recuerda en localStorage). También: "Mis logros" del Perfil, la
  * pregunta del cumpleaños y la tarjeta para volver a ver el resumen desde Inicio.
  */
@@ -11,13 +11,14 @@ import type { Cliente, PremioMes, Tarifa } from '@/domain/types';
 import { nombreMes, premioVigente, retoDelMes } from '@/domain/clienteDelMes';
 import { hoyISO } from '@/domain/fechas';
 import {
-  MEDALLAS, MENSAJE_CUMPLEANOS_POR_DEFECTO, MINIMO_CLASES_RESUMEN, anioResumenVisible, calcularMedallas, esCumpleanos, medallasDelAnio, resumenAnual,
+  MEDALLAS, MENSAJE_ANIO_NUEVO_POR_DEFECTO, MENSAJE_CUMPLEANOS_POR_DEFECTO, MENSAJE_NAVIDAD_POR_DEFECTO, MINIMO_CLASES_RESUMEN, anioResumenVisible, calcularMedallas, esCumpleanos, fraseNavidad,
+  medallasDelAnio, resumenAnual, temporadaNavidad,
   type ClaseHecha, type IdMedalla, type Medalla,
 } from '@/domain/logros';
 import { useHistorialCliente } from '@/data/logros';
 import { useStore } from '@/data/store';
 import { Boton, Entrada, Tarjeta, toast } from '@/ui';
-import { CelebracionMedallas, HistoriaResumen, Medallero, TarjetaCumpleanos, TarjetaPremioMes, type DatosResumenAlumno } from '@/features/comun/Logros';
+import { CelebracionMedallas, HistoriaResumen, Medallero, TarjetaCumpleanos, TarjetaNavidad, TarjetaPremioMes, type DatosResumenAlumno } from '@/features/comun/Logros';
 import { useCliente } from './useCliente';
 
 // ---------------------------------------------------------------------------
@@ -36,6 +37,7 @@ const claves = (clienteId: string) => ({
   resumen: `np-resumen-visto:${clienteId}`,
   pregunta: `np-pregunta-cumple:${clienteId}`,
   premio: `np-premio-visto:${clienteId}`,
+  navidad: `np-navidad-vista:${clienteId}`,
 });
 
 export function cupoSemanal(tarifa: Tarifa | null): number {
@@ -62,7 +64,11 @@ export function datosResumen(db: Db, cliente: Cliente, clases: ClaseHecha[], ani
 // Sorpresas al abrir la app
 // ---------------------------------------------------------------------------
 
-type Paso = { tipo: 'PREMIO'; premio: PremioMes } | { tipo: 'CUMPLE' } | { tipo: 'MEDALLAS'; medallas: Medalla[]; estreno: boolean } | { tipo: 'RESUMEN'; anio: number };
+type Paso =
+  | { tipo: 'PREMIO'; premio: PremioMes } | { tipo: 'CUMPLE' } | { tipo: 'MEDALLAS'; medallas: Medalla[]; estreno: boolean }
+  /** `conResumen`: tiene clases de sobra para "Tu año en Pilates" y se le ofrece verlo desde la felicitación. */
+  | { tipo: 'NAVIDAD'; anio: number; anioNuevo: boolean; conResumen: boolean }
+  | { tipo: 'RESUMEN'; anio: number };
 
 export function Celebraciones() {
   const { db, cliente, tarifa } = useCliente();
@@ -95,9 +101,17 @@ export function Celebraciones() {
     }
 
     const anio = anioResumenVisible(hoy, { activo: db.config.resumenAnualActivo, desde: db.config.resumenAnualDesde, hasta: db.config.resumenAnualHasta });
-    if (anio && leer(k.resumen) !== String(anio) && resumenAnual(clases, anio).total >= MINIMO_CLASES_RESUMEN) pasos.push({ tipo: 'RESUMEN', anio });
+    // Felicitación de Navidad (0058): una vez por fiestas. Si además toca su resumen del año, no se le pone
+    // detrás sin preguntar: se ofrece con un botón (y si no lo abre, le saldrá otro día, como siempre).
+    const navidad = temporadaNavidad(hoy, db.config.navidadActiva);
+    const hayNavidad = !!navidad && leer(k.navidad) !== String(navidad.anio);
+    if (navidad && hayNavidad) {
+      pasos.push({ tipo: 'NAVIDAD', ...navidad, conResumen: anio === navidad.anio && resumenAnual(clases, navidad.anio).total >= MINIMO_CLASES_RESUMEN });
+    } else if (anio && leer(k.resumen) !== String(anio) && resumenAnual(clases, anio).total >= MINIMO_CLASES_RESUMEN) {
+      pasos.push({ tipo: 'RESUMEN', anio });
+    }
     setCola(pasos);
-  }, [clases, cliente.fechaNacimiento, cliente.id, db.config, db.premios, hoy, k.cumple, k.medallas, k.premio, k.resumen, tarifa]);
+  }, [clases, cliente.fechaNacimiento, cliente.id, db.config, db.premios, hoy, k.cumple, k.medallas, k.navidad, k.premio, k.resumen, tarifa]);
 
   const paso = cola[0];
   if (!paso || clases === null) return null;
@@ -109,6 +123,7 @@ export function Celebraciones() {
       escribir(k.medallas, JSON.stringify(conseguidas));
     }
     if (paso.tipo === 'RESUMEN') escribir(k.resumen, String(paso.anio));
+    if (paso.tipo === 'NAVIDAD') escribir(k.navidad, String(paso.anio));
     setCola(cola.slice(1));
   };
   if (paso.tipo === 'PREMIO') {
@@ -125,6 +140,18 @@ export function Celebraciones() {
   }
   if (paso.tipo === 'CUMPLE') return <TarjetaCumpleanos nombre={cliente.nombre} mensaje={db.config.mensajeCumpleanos?.trim() || MENSAJE_CUMPLEANOS_POR_DEFECTO} onCerrar={siguiente} />;
   if (paso.tipo === 'MEDALLAS') return <CelebracionMedallas medallas={paso.medallas} estreno={paso.estreno} onCerrar={siguiente} />;
+  if (paso.tipo === 'NAVIDAD') {
+    const verAnio = () => {
+      escribir(k.navidad, String(paso.anio));
+      setCola([{ tipo: 'RESUMEN', anio: paso.anio }, ...cola.slice(1)]);
+    };
+    return (
+      <TarjetaNavidad
+        nombre={cliente.nombre} anioNuevo={paso.anioNuevo} frase={fraseNavidad(resumenAnual(clases, paso.anio), paso.anioNuevo)}
+        mensaje={db.config.mensajeNavidad?.trim() || (paso.anioNuevo ? MENSAJE_ANIO_NUEVO_POR_DEFECTO : MENSAJE_NAVIDAD_POR_DEFECTO)} onVerAnio={paso.conResumen ? verAnio : undefined} onCerrar={siguiente}
+      />
+    );
+  }
   return <HistoriaResumen datos={datosResumen(db, cliente, clases, paso.anio, tarifa)} onCerrar={siguiente} />;
 }
 

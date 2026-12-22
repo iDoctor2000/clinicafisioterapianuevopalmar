@@ -58,6 +58,9 @@ export interface ConfigCentro {
   resumenAnualHasta?: string;
   /** Premio "Cliente del mes" (por defecto, activo). */
   clienteDelMesActivo?: boolean;
+  /** Felicitación de Navidad (0058): activa (por defecto, sí) y texto del centro (vacío = el de por defecto). Sin la migración, sin definir. */
+  navidadActiva?: boolean;
+  mensajeNavidad?: string;
   /** Buzón (0052): los alumnos pueden escribir al centro. Ausente = no disponible (aún sin la migración). */
   buzonActivo?: boolean;
   /** Buzón: hora desde la que se contesta y hasta la que suena el móvil del equipo ("08:00"–"22:00"). */

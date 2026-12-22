@@ -3598,5 +3598,32 @@ select count(*) from public.push_interno;
 commit;
 select pruebas.sistema();
 
+\echo '== 66. Felicitación de Navidad: la activa y le pone el texto el administrador; los alumnos la leen (0058)'
+select pruebas.sistema();
+do $$ begin
+  assert (select navidad_activa and mensaje_navidad = '' from public.config_centro), 'por defecto: activa y con el mensaje de la app';
+end $$;
+begin;
+set local role authenticated;
+-- Un alumno la lee, pero no la cambia.
+select pruebas.como('b');
+do $$ begin
+  assert (select navidad_activa from public.config_centro) is true, 'el alumno lee el ajuste';
+end $$;
+update public.config_centro set mensaje_navidad = 'No debería';
+do $$ begin
+  assert (select mensaje_navidad from public.config_centro) = '', 'el alumno no cambia el mensaje';
+end $$;
+-- El administrador sí; y el texto tiene un límite.
+select pruebas.como('admin');
+update public.config_centro set mensaje_navidad = 'Felices fiestas y a por el año nuevo.', navidad_activa = false;
+do $$ begin
+  assert (select mensaje_navidad = 'Felices fiestas y a por el año nuevo.' and not navidad_activa from public.config_centro), 'el administrador la cambia';
+end $$;
+select pruebas.espera_error(format('update public.config_centro set mensaje_navidad = %L', repeat('x', 401)), '%config_mensaje_navidad_corto%');
+update public.config_centro set mensaje_navidad = '', navidad_activa = true;
+commit;
+select pruebas.sistema();
+
 \echo
 \echo '== Todas las comprobaciones han pasado.'
