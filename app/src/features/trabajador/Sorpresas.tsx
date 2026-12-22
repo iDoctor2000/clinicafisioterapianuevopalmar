@@ -176,7 +176,7 @@ export function Sorpresas() {
 
       {vista === 'NAVIDAD' && (
         <TarjetaNavidad nombre="Ana" anioNuevo={false} frase={fraseNavidad({ ...EJEMPLO_RESUMEN, anio: anioCentro }, false)}
-          mensaje={f.mensajeNavidad?.trim() || MENSAJE_NAVIDAD_POR_DEFECTO} onVerAnio={() => setVista('RESUMEN')} onCerrar={() => setVista(null)} />
+          mensaje={f.mensajeNavidad?.trim() || MENSAJE_NAVIDAD_POR_DEFECTO} medallaEnero onVerAnio={() => setVista('RESUMEN')} onCerrar={() => setVista(null)} />
       )}
       {vista === 'CUMPLE' && <TarjetaCumpleanos nombre="Ana" mensaje={f.mensajeCumpleanos.trim() || MENSAJE_CUMPLEANOS_POR_DEFECTO} onCerrar={() => setVista(null)} />}
       {vista === 'RESUMEN' && (

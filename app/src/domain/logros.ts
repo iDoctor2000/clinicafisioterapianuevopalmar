@@ -62,7 +62,11 @@ export function mejorRacha(clases: ClaseHecha[]): number {
 
 export type IdMedalla =
   | 'primera' | 'c10' | 'c25' | 'c50' | 'c100' | 'c200'
-  | 'semana-completa' | 'racha4' | 'racha12' | 'madrugador' | 'explorador' | 'aniversario';
+  | 'semana-completa' | 'racha4' | 'racha12' | 'madrugador' | 'explorador' | 'aniversario' | 'enero';
+
+/** "Vuelta de enero": una clase del 1 al 15 de enero (MM-DD), que es cuando más cuesta volver tras las fiestas. */
+export const VUELTA_ENERO_DESDE = '01-01';
+export const VUELTA_ENERO_HASTA = '01-15';
 
 export interface Medalla {
   id: IdMedalla;
@@ -86,6 +90,7 @@ export const MEDALLAS: Medalla[] = [
   { id: 'madrugador', nombre: 'Madrugador/a', descripcion: 'Diez clases antes de las 10:00.', icono: 'Sunrise' },
   { id: 'explorador', nombre: 'Explorador/a', descripcion: 'Has probado tres actividades distintas.', icono: 'Compass' },
   { id: 'aniversario', nombre: 'Un año con nosotros', descripcion: 'Un año desde tu primera clase.', icono: 'Heart' },
+  { id: 'enero', nombre: 'Vuelta de enero', descripcion: 'Una clase en la primera quincena de enero: el año empieza con buen pie.', icono: 'Snowflake' },
 ];
 
 export interface EstadoMedalla {
@@ -107,6 +112,7 @@ export function textoFalta(e: EstadoMedalla): string {
     case 'madrugador': return `Te ${n === 1 ? 'queda 1 clase' : `quedan ${n} clases`} de mañana`;
     case 'explorador': return `Te ${n === 1 ? 'queda 1 actividad' : `quedan ${n} actividades`} por probar`;
     case 'aniversario': return n === 1 ? 'Te queda 1 día' : `Te quedan ${n} días`;
+    case 'enero': return 'Ven a clase del 1 al 15 de enero';
     default: return `Te ${n === 1 ? 'queda 1 clase' : `quedan ${n} clases`}`;
   }
 }
@@ -158,6 +164,8 @@ export function calcularMedallas(clases: ClaseHecha[], opts: { cupoSemanal: numb
       if (actividades.length === 3) explorador = c.fecha;
     }
   }
+  // Vuelta de enero: la primera clase que cae en la primera quincena de un enero.
+  const vueltaEnero = ordenadas.find((c) => c.fecha.slice(5) >= VUELTA_ENERO_DESDE && c.fecha.slice(5) <= VUELTA_ENERO_HASTA)?.fecha ?? null;
   const primera = ordenadas[0]?.fecha ?? null;
   const aniversarioEl = primera ? sumarDias(primera, 365) : null;
   const diasDesdePrimera = primera ? Math.round((Date.parse(opts.hoy) - Date.parse(primera)) / 86400000) : 0;
@@ -178,6 +186,7 @@ export function calcularMedallas(clases: ClaseHecha[], opts: { cupoSemanal: numb
     estado('madrugador', mananas.length, 10, mananas.length >= 10 ? mananas[9].fecha : null),
     estado('explorador', actividades.length, 3, explorador),
     estado('aniversario', primera ? Math.min(diasDesdePrimera, 365) : 0, 365, aniversarioEl && aniversarioEl <= opts.hoy ? aniversarioEl : null),
+    estado('enero', vueltaEnero ? 1 : 0, 1, vueltaEnero),
   ];
 }
 
