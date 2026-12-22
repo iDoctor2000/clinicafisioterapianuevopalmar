@@ -306,4 +306,46 @@ export function anioResumenVisible(hoy: ISODate, opts: { activo?: boolean; desde
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Felicitación de Navidad (0058)
+// ---------------------------------------------------------------------------
+
+/** Del 24 de diciembre al 6 de enero (MM-DD). */
+export const NAVIDAD_DESDE = '12-24';
+export const NAVIDAD_HASTA = '01-06';
+export const MAX_LETRAS_MENSAJE_NAVIDAD = 400;
+export const MENSAJE_NAVIDAD_POR_DEFECTO = 'Gracias por cuidarte con nosotros. Te deseamos unas fiestas muy felices y te esperamos en enero con las pilas cargadas.';
+/** El de por defecto a partir del 1 de enero (si el centro no ha escrito el suyo). */
+export const MENSAJE_ANIO_NUEVO_POR_DEFECTO = 'Gracias por cuidarte con nosotros. Te deseamos un año lleno de salud y te esperamos en clase para empezarlo con buen pie.';
+
+/**
+ * ¿Toca la felicitación de Navidad? Devuelve el año de esas fiestas (en enero, el que acaba de terminar: es
+ * el año cuyas clases se cuentan) y si ya es año nuevo; null fuera de fechas o si el centro la ha desactivado.
+ */
+export function temporadaNavidad(hoy: ISODate, activa?: boolean): { anio: number; anioNuevo: boolean } | null {
+  if (activa === false) return null;
+  const anio = Number(hoy.slice(0, 4));
+  const md = hoy.slice(5);
+  if (md >= NAVIDAD_DESDE) return { anio, anioNuevo: false };
+  if (md <= NAVIDAD_HASTA) return { anio: anio - 1, anioNuevo: true };
+  return null;
+}
+
+/**
+ * La parte personal de la felicitación: sus clases del año (o desde que empezó, si fue a mitad de año).
+ * null si no consta ninguna clase (se le felicita igual, sin cifras).
+ */
+export function fraseNavidad(r: Pick<ResumenAnual, 'anio' | 'total' | 'horas' | 'mejorRacha' | 'primeraClase'>, anioNuevo: boolean): string | null {
+  if (r.total <= 0) return null;
+  if (r.total < MINIMO_CLASES_RESUMEN) {
+    return r.total === 1 ? 'Ya has hecho tu primera clase con nosotros. ¡Buen comienzo!' : `Ya has hecho tus primeras ${r.total} clases con nosotros. ¡Buen comienzo!`;
+  }
+  const desde = desdeResumen(r);
+  const cuando = desde ? desde.replace(/^d/, 'D') : anioNuevo ? `En ${r.anio}` : 'Este año';
+  const verbo = anioNuevo ? 'viniste' : 'has venido';
+  const horas = r.horas >= 2 ? `: ${r.horas} horas dedicadas a ti` : '';
+  const racha = r.mejorRacha >= 4 ? ` Y ${anioNuevo ? 'llegaste' : 'has llegado'} a ${r.mejorRacha} semanas seguidas sin fallar.` : '';
+  return `${cuando} ${verbo} a ${r.total} clases${horas}.${racha}`;
+}
+
 export const NOMBRE_MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];

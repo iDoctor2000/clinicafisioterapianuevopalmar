@@ -36,6 +36,8 @@ export interface FilaConfigCentro {
   cliente_del_mes_activo?: boolean;
   /** Columnas añadidas en 0052 (buzón). */
   buzon_activo?: boolean; buzon_desde?: string; buzon_hasta?: string;
+  /** Columnas añadidas en 0058 (felicitación de Navidad). */
+  navidad_activa?: boolean; mensaje_navidad?: string;
 }
 export interface FilaDiaCierre { fecha: string; motivo: string }
 
@@ -217,6 +219,9 @@ export function aConfig(fila: FilaConfigCentro | null, cierres: FilaDiaCierre[])
     mensajeCumpleanos: fila.mensaje_cumpleanos ?? '', resumenAnualActivo: fila.resumen_anual_activo ?? true,
     resumenAnualDesde: fila.resumen_anual_desde ?? '12-15', resumenAnualHasta: fila.resumen_anual_hasta ?? '01-15',
     clienteDelMesActivo: fila.cliente_del_mes_activo ?? true,
+    // 0058: sin la migración las columnas no existen; se dejan sin definir para no mandarlas al guardar.
+    ...(fila.navidad_activa !== undefined ? { navidadActiva: fila.navidad_activa } : {}),
+    ...(fila.mensaje_navidad !== undefined ? { mensajeNavidad: fila.mensaje_navidad } : {}),
     // 0052: sin la migración la columna no existe y el buzón no se enseña.
     buzonActivo: fila.buzon_activo === true, buzonDesde: aHoraCorta(fila.buzon_desde, '08:00'), buzonHasta: aHoraCorta(fila.buzon_hasta, '22:00'),
     diasCierre,
@@ -247,6 +252,8 @@ export function deConfig(c: Partial<ConfigCentro>): Partial<Omit<FilaConfigCentr
   if (c.resumenAnualDesde !== undefined) fila.resumen_anual_desde = c.resumenAnualDesde;
   if (c.resumenAnualHasta !== undefined) fila.resumen_anual_hasta = c.resumenAnualHasta;
   if (c.clienteDelMesActivo !== undefined) fila.cliente_del_mes_activo = c.clienteDelMesActivo;
+  if (c.navidadActiva !== undefined) fila.navidad_activa = c.navidadActiva;
+  if (c.mensajeNavidad !== undefined) fila.mensaje_navidad = c.mensajeNavidad;
   if (c.buzonActivo !== undefined) fila.buzon_activo = c.buzonActivo;
   if (c.buzonDesde !== undefined) fila.buzon_desde = c.buzonDesde;
   if (c.buzonHasta !== undefined) fila.buzon_hasta = c.buzonHasta;

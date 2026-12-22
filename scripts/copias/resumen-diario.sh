@@ -229,7 +229,8 @@ select line from (
         ('0054', to_regprocedure('public.cambiar_reserva(uuid, uuid)') is not null),
         ('0055', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'clientes' and column_name = 'poblacion')),
         ('0056', to_regprocedure('public.anotar_seguimiento(uuid, text, date)') is not null),
-        ('0057', to_regprocedure('public.recordatorios_por_enviar()') is not null))
+        ('0057', to_regprocedure('public.recordatorios_por_enviar()') is not null),
+        ('0058', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'config_centro' and column_name = 'mensaje_navidad')))
       select case when bool_and(ok) then 'todas aplicadas, hasta la ' || max(n)
                   else '⚠️ falta ejecutar: ' || string_agg(n, ', ' order by n) filter (where not ok) end
         from m) || ' |'

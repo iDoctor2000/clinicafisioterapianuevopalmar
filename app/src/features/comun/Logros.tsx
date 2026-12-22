@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  CalendarCheck, Cake, Compass, Crown, Flame, Gem, Heart, Lock, Medal, Share2, Sparkles, Sprout, Star, Sunrise, Trophy, X,
+  CalendarCheck, Cake, Compass, Crown, Flame, Gem, Heart, Lock, Medal, Share2, Sparkles, Sprout, Star, Sunrise, TreePine, Trophy, X,
   type LucideIcon,
 } from 'lucide-react';
 import type { EstadoMedalla, Medalla, ResumenAnual } from '@/domain/logros';
@@ -114,6 +114,39 @@ export function TarjetaCumpleanos({ nombre, mensaje, onCerrar }: { nombre: strin
       <p className="relative text-ink-soft mt-3 text-[17px] leading-relaxed">{mensaje}</p>
       <p className="relative lema mt-4">El equipo de Nuevo Palmar</p>
       <Boton ancho className="relative mt-6" onClick={onCerrar}>¡Gracias! 🎂</Boton>
+    </Celebracion>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Felicitación de Navidad (0058)
+// ---------------------------------------------------------------------------
+
+/**
+ * Felicitación de Navidad (o de año nuevo, a partir del 1 de enero): la frase con sus clases del año,
+ * el mensaje del centro y, si tiene resumen, el botón para ver "Tu año en Pilates".
+ */
+export function TarjetaNavidad({ nombre, anioNuevo, frase, mensaje, onVerAnio, onCerrar }: {
+  nombre: string; anioNuevo: boolean; frase: string | null; mensaje: string; onVerAnio?: () => void; onCerrar: () => void;
+}) {
+  return (
+    <Celebracion onCerrar={onCerrar} etiqueta={anioNuevo ? 'Feliz año nuevo' : 'Feliz Navidad'}>
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        {['left-[6%] [animation-delay:0s]', 'left-[24%] [animation-delay:2.2s]', 'left-[44%] [animation-delay:1s]', 'left-[64%] [animation-delay:3.1s]', 'left-[84%] [animation-delay:.5s]'].map((pos, i) => (
+          <span key={i} className={cn('absolute top-0 text-2xl text-beige-300 animate-[nieve_7s_linear_infinite] motion-reduce:hidden', pos)}>❄</span>
+        ))}
+      </div>
+      <span className="relative mx-auto h-24 w-24 rounded-full bg-gradient-to-br from-[#F7F1EA] via-beige-100 to-[#D9CCBE] border border-beige-300/70 shadow-[0_6px_14px_-4px_rgba(58,58,58,0.35),inset_0_1px_0_rgba(255,255,255,0.85)] flex items-center justify-center text-cocoa">
+        {anioNuevo ? <Sparkles className="h-12 w-12" strokeWidth={1.5} /> : <TreePine className="h-12 w-12" strokeWidth={1.5} />}
+      </span>
+      <h2 className="relative font-serif text-3xl mt-5 leading-tight">{anioNuevo ? `¡Feliz año nuevo, ${nombre}!` : `¡Feliz Navidad, ${nombre}!`}</h2>
+      {frase && <p className="relative mt-3 text-[17px] font-semibold leading-snug">{frase}</p>}
+      <p className="relative text-ink-soft mt-3 text-[17px] leading-relaxed whitespace-pre-line">{mensaje}</p>
+      <p className="relative lema mt-4">El equipo de Nuevo Palmar</p>
+      <div className="relative mt-6 grid gap-2">
+        {onVerAnio && <Boton ancho onClick={onVerAnio}><Sparkles className="h-5 w-5" /> Ver mi año en Pilates</Boton>}
+        <Boton ancho variante={onVerAnio ? 'secundario' : 'primario'} onClick={onCerrar}>¡Gracias! {anioNuevo ? '🥂' : '🎄'}</Boton>
+      </div>
     </Celebracion>
   );
 }

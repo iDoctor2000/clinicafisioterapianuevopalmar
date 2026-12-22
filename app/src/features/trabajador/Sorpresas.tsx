@@ -3,13 +3,14 @@
  * previas para ver exactamente lo que verán los alumnos.
  */
 import { useState } from 'react';
-import { Bell, Cake, Eye, Gift, Save, Sparkles, Trophy } from 'lucide-react';
+import { Bell, Cake, Eye, Gift, Save, Sparkles, TreePine, Trophy } from 'lucide-react';
 import { hoyISO } from '@/domain/fechas';
-import { MEDALLAS, MENSAJE_CUMPLEANOS_POR_DEFECTO, NOMBRE_MES, type ResumenAnual } from '@/domain/logros';
+import { MAX_LETRAS_MENSAJE_NAVIDAD, MEDALLAS, MENSAJE_CUMPLEANOS_POR_DEFECTO, MENSAJE_NAVIDAD_POR_DEFECTO, NAVIDAD_DESDE, NAVIDAD_HASTA, NOMBRE_MES, fraseNavidad, type ResumenAnual } from '@/domain/logros';
+import { useModo } from '@/data/store';
 import { mesAnterior, nombreMes } from '@/domain/clienteDelMes';
 import { resumenCentro, type ResumenCentro } from '@/data/logros';
 import { AreaTexto, Boton, Hoja, Interruptor, Seleccion, Tarjeta, toast } from '@/ui';
-import { HistoriaCentro, HistoriaResumen, TarjetaCumpleanos, TarjetaPremioMes } from '@/features/comun/Logros';
+import { HistoriaCentro, HistoriaResumen, TarjetaCumpleanos, TarjetaNavidad, TarjetaPremioMes } from '@/features/comun/Logros';
 import { useTrabajador } from './useTrabajador';
 import { HojaClienteDelMes } from './ClienteDelMes';
 import { Seccion } from './comunes';
@@ -49,7 +50,11 @@ export const CUERPO_PEDIR_FECHA = 'Nos gustaría felicitarte ese día. Si quiere
 export function Sorpresas() {
   const { db, ejecutar, puede } = useTrabajador();
   const c = db.config;
+  const modo = useModo();
+  // 0058: sin la migración las columnas de Navidad no existen en el servidor; no se enseñan ni se mandan al guardar.
+  const conNavidad = modo !== 'SUPABASE' || c.navidadActiva !== undefined;
   const inicial = {
+    ...(conNavidad ? { navidadActiva: c.navidadActiva ?? true, mensajeNavidad: c.mensajeNavidad ?? '' } : {}),
     mensajeCumpleanos: c.mensajeCumpleanos ?? '',
     resumenAnualActivo: c.resumenAnualActivo ?? true,
     resumenAnualDesde: c.resumenAnualDesde || '12-15',
@@ -59,7 +64,7 @@ export function Sorpresas() {
   const [f, setF] = useState(inicial);
   const cambiado = JSON.stringify(f) !== JSON.stringify(inicial);
   const [guardando, setGuardando] = useState(false);
-  const [vista, setVista] = useState<null | 'CUMPLE' | 'RESUMEN' | 'PREMIO'>(null);
+  const [vista, setVista] = useState<null | 'CUMPLE' | 'RESUMEN' | 'PREMIO' | 'NAVIDAD'>(null);
   const [centro, setCentro] = useState<{ anio: number; datos: ResumenCentro } | null>(null);
   const [cargandoCentro, setCargandoCentro] = useState(false);
   const [hojaPremio, setHojaPremio] = useState(false);
@@ -85,7 +90,7 @@ export function Sorpresas() {
 
   const guardar = async () => {
     setGuardando(true);
-    const r = await ejecutar('actualizarConfig', { config: { ...f, mensajeCumpleanos: f.mensajeCumpleanos.trim() } });
+    const r = await ejecutar('actualizarConfig', { config: { ...f, mensajeCumpleanos: f.mensajeCumpleanos.trim(), ...(f.mensajeNavidad !== undefined ? { mensajeNavidad: f.mensajeNavidad.trim() } : {}) } });
     setGuardando(false);
     if (r.ok) toast.ok('Sorpresas guardadas.'); else toast.error(r.error);
   };
@@ -101,9 +106,9 @@ export function Sorpresas() {
   return (
     <Tarjeta className="p-4 sm:p-6">
       <Seccion titulo={<span className="flex items-center gap-2"><Gift className="h-5 w-5 text-ink-muted" /> Sorpresas para los alumnos</span>}>
-        <p className="text-sm text-ink-soft mb-5">Detalles que la app regala a los alumnos: medallas por sus clases (siempre activas), felicitación de cumpleaños, su resumen del año y el premio al cliente del mes. Con los botones "Ver" puedes ver cómo les sale.</p>
+        <p className="text-sm text-ink-soft mb-5">Detalles que la app regala a los alumnos: medallas por sus clases (siempre activas), felicitación de cumpleaños y de Navidad, su resumen del año y el premio al cliente del mes. Con los botones "Ver" puedes ver cómo les sale.</p>
 
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-3">
             <p className="font-semibold flex items-center gap-2"><Cake className="h-5 w-5 text-ink-muted" /> Cumpleaños</p>
             <AreaTexto etiqueta="Mensaje de felicitación" ayuda="Vacío = el mensaje de siempre." placeholder={MENSAJE_CUMPLEANOS_POR_DEFECTO} rows={4} maxLength={400}
@@ -132,6 +137,23 @@ export function Sorpresas() {
           </div>
 
           <div className="space-y-3">
+            <p className="font-semibold flex items-center gap-2"><TreePine className="h-5 w-5 text-ink-muted" /> Navidad</p>
+            {conNavidad ? (
+              <>
+                <Interruptor activo={f.navidadActiva ?? true} onCambio={(v) => setF({ ...f, navidadActiva: v })} etiqueta="Activa"
+                  descripcion={f.navidadActiva ?? true ? `Cada alumno la ve una vez al abrir la app, ${textoVentana(NAVIDAD_DESDE, NAVIDAD_HASTA)}, con sus clases del año.` : 'No se muestra.'} />
+                {(f.navidadActiva ?? true) && (
+                  <AreaTexto etiqueta="Mensaje del centro" ayuda="Vacío = el mensaje de siempre (uno para Navidad y otro para año nuevo). Si escribes el tuyo, sale los dos periodos; desde el 1 de enero el título pasa a ser «¡Feliz año nuevo!»." placeholder={MENSAJE_NAVIDAD_POR_DEFECTO} rows={4} maxLength={MAX_LETRAS_MENSAJE_NAVIDAD}
+                    value={f.mensajeNavidad ?? ''} onChange={(e) => setF({ ...f, mensajeNavidad: e.target.value })} />
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-ink-soft">Cada alumno ve una felicitación una vez al abrir la app, {textoVentana(NAVIDAD_DESDE, NAVIDAD_HASTA)}, con sus clases del año. Para poder cambiar el texto o desactivarla falta ejecutar la migración 0058.</p>
+            )}
+            <Boton variante="secundario" tamano="sm" onClick={() => setVista('NAVIDAD')}><Eye className="h-4 w-4" /> Ver felicitación</Boton>
+          </div>
+
+          <div className="space-y-3">
             <p className="font-semibold flex items-center gap-2"><Trophy className="h-5 w-5 text-ink-muted" /> Cliente del mes</p>
             <Interruptor activo={f.clienteDelMesActivo} onCambio={(v) => setF({ ...f, clienteDelMesActivo: v })} etiqueta="Activo"
               descripcion="Reto mensual en la pantalla de inicio de cada alumno y premio al más constante, que elegís vosotros." />
@@ -152,6 +174,10 @@ export function Sorpresas() {
         <div className="flex justify-end mt-5"><Boton onClick={() => void guardar()} disabled={!cambiado} cargando={guardando}><Save className="h-5 w-5" /> Guardar</Boton></div>
       </Seccion>
 
+      {vista === 'NAVIDAD' && (
+        <TarjetaNavidad nombre="Ana" anioNuevo={false} frase={fraseNavidad({ ...EJEMPLO_RESUMEN, anio: anioCentro }, false)}
+          mensaje={f.mensajeNavidad?.trim() || MENSAJE_NAVIDAD_POR_DEFECTO} onVerAnio={() => setVista('RESUMEN')} onCerrar={() => setVista(null)} />
+      )}
       {vista === 'CUMPLE' && <TarjetaCumpleanos nombre="Ana" mensaje={f.mensajeCumpleanos.trim() || MENSAJE_CUMPLEANOS_POR_DEFECTO} onCerrar={() => setVista(null)} />}
       {vista === 'RESUMEN' && (
         <HistoriaResumen ejemplo onCerrar={() => setVista(null)}
