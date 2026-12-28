@@ -6,8 +6,8 @@ import { DIAS_SEMANA_CORTO, diaSemanaDe, esDiaCierre, fechaLarga, horaFin, hoyIS
 import { Boton, Chip, Entrada, Hoja, Seleccion, Vacio, toast } from '@/ui';
 import { cn } from '@/lib/cn';
 import { useTrabajador } from './useTrabajador';
-import { clasesPorDiaDeSemana, clasesPorFechaEntre, clasesSueltasDe, huecosDeFranjas, monitores, semanasDelMes, textoRangoSemana, type HuecoFranja } from './consultas';
-import { BarraOcupacion, Confirmacion, Encabezado, Segmentado, may } from './comunes';
+import { choquesDeClase, clasesPorDiaDeSemana, clasesPorFechaEntre, clasesSueltasDe, huecosDeFranjas, monitores, semanasDelMes, textoRangoSemana, type HuecoFranja } from './consultas';
+import { AvisoMonitorOcupado, BarraOcupacion, Confirmacion, Encabezado, Segmentado, may } from './comunes';
 import { CalendarioSemana } from './CalendarioSemana';
 import { CalendarioMes } from './CalendarioMes';
 import { BannerClienteDelMes } from './ClienteDelMes';
@@ -249,6 +249,7 @@ export function HojaNuevaClase({ abierta, onCerrar, fechaInicial, onCreada }: { 
   const [ultimaFecha, setUltimaFecha] = useState(fechaInicial);
   if (ultimaFecha !== fechaInicial) { setUltimaFecha(fechaInicial); setF((x) => ({ ...x, fecha: fechaInicial })); }
   const cierre = esDiaCierre(f.fecha, db.config);
+  const monitorOcupado = choquesDeClase(db, f).map((c) => `${db.actividades.find((a) => a.id === c.actividadId)?.nombre ?? 'Clase'}, ${c.horaInicio.slice(0, 5)}–${horaFin(c.horaInicio, c.duracionMin)}`);
 
   const guardar = async () => {
     if (!f.actividadId || !f.fecha || !f.horaInicio || !f.monitorId) return toast.error('Completa todos los campos.');
@@ -274,6 +275,7 @@ export function HojaNuevaClase({ abierta, onCerrar, fechaInicial, onCreada }: { 
         <Seleccion etiqueta="Monitor/a" value={f.monitorId} onChange={(e) => setF({ ...f, monitorId: e.target.value })}>
           {mons.map((m) => <option key={m.id} value={m.id}>{m.nombre} {m.apellidos}</option>)}
         </Seleccion>
+        <AvisoMonitorOcupado nombre={mons.find((m) => m.id === f.monitorId)?.nombre ?? 'El monitor'} coincide={monitorOcupado} />
         <p className="text-sm text-ink-muted">Los alumnos no la verán hasta que pulses <strong className="text-ink">Publicar cambios</strong> en el calendario. Mientras tanto puedes apuntar tú a quien quieras.</p>
         <Boton ancho onClick={guardar} disabled={cierre}>Crear clase</Boton>
       </div>
