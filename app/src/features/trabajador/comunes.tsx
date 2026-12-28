@@ -273,3 +273,13 @@ export function Fila({ children, className, onClick }: { children: ReactNode; cl
 export function may(s: string): string {
   return s ? s[0].toUpperCase() + s.slice(1) : s;
 }
+
+/** Aviso al crear o editar: el monitor elegido ya da otra clase a esa hora. `coincide`: "Reformer, lunes 19:00–19:55". No impide guardar. */
+export function AvisoMonitorOcupado({ nombre, coincide }: { nombre: string; coincide: string[] }) {
+  if (coincide.length === 0) return null;
+  return (
+    <p role="status" className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-ink-soft">
+      <strong className="text-ink">{nombre} ya tiene clase a esa hora:</strong> {coincide.slice(0, 3).join('; ')}{coincide.length > 3 ? ` y ${coincide.length - 3} más` : ''}. Si guardas, estará en dos clases a la vez. Si no es lo que quieres, elige otro monitor/a o cambia la hora.
+    </p>
+  );
+}

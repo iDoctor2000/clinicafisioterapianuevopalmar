@@ -532,3 +532,45 @@ export function ocupacionDia(clases: ClaseVista[]): OcupacionDia {
   const porcentaje = plazas > 0 ? Math.round((Math.min(ocupadas, plazas) / plazas) * 100) : 0;
   return { clases: n, ocupadas, plazas, porcentaje, nivel: porcentaje > 85 ? 'rojo' : porcentaje >= 50 ? 'ambar' : 'verde', completo: plazas > 0 && ocupadas >= plazas };
 }
+
+// ---------------------------------------------------------------------------
+// El mismo monitor en dos clases a la vez (aviso al crear o editar; no impide guardar)
+// ---------------------------------------------------------------------------
+
+type Tramo = { horaInicio: string; duracionMin: number };
+
+/** ¿Se pisan las dos horas? Una que empieza justo cuando acaba la otra, no. */
+function sePisan(a: Tramo, b: Tramo): boolean {
+  const ia = minutosDe(a.horaInicio);
+  const ib = minutosDe(b.horaInicio);
+  return ia < ib + Number(b.duracionMin) && ib < ia + Number(a.duracionMin);
+}
+
+export interface ChoqueMonitor {
+  /** Franjas fijas del mismo monitor que coinciden con esta algún día. */
+  franjas: PlantillaClase[];
+  /** Clases extraordinarias suyas (de hoy en adelante) que coinciden. */
+  extras: Clase[];
+}
+
+/** Otras franjas activas y clases extraordinarias del mismo monitor, el mismo día de la semana, que se pisan con la franja `f`. */
+export function choquesDeFranja(db: Db, f: Omit<PlantillaClase, 'id'>, propiaId: Id | null, hoy: ISODate): ChoqueMonitor {
+  if (!f.activa || !f.monitorId || !f.horaInicio) return { franjas: [], extras: [] };
+  // Días en los que valdría la franja, de hoy en adelante.
+  const desde = f.vigenciaDesde && f.vigenciaDesde > hoy ? f.vigenciaDesde : hoy;
+  const hasta = f.vigenciaHasta || '9999-12-31';
+  const franjas = plantillasVigentes(db).filter((x) => x.id !== propiaId && x.activa && x.monitorId === f.monitorId && x.diaSemana === f.diaSemana && sePisan(x, f)
+    && (x.vigenciaHasta || '9999-12-31') >= desde && (x.vigenciaDesde || '') <= hasta && desde <= hasta);
+  const extras = db.clases
+    .filter((c) => !c.plantillaId && c.estado === 'PROGRAMADA' && c.monitorId === f.monitorId && c.fecha >= desde && c.fecha <= hasta && diaSemanaDe(c.fecha) === f.diaSemana && sePisan(c, f))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return { franjas, extras };
+}
+
+/** Clases en pie del mismo monitor ese día que se pisan con una clase suelta. */
+export function choquesDeClase(db: Db, c: Tramo & { fecha: ISODate; monitorId: Id }): Clase[] {
+  if (!c.monitorId || !c.horaInicio || !c.fecha) return [];
+  return db.clases
+    .filter((x) => x.estado === 'PROGRAMADA' && x.fecha === c.fecha && x.monitorId === c.monitorId && sePisan(x, c))
+    .sort((a, b) => a.horaInicio.localeCompare(b.horaInicio));
+}

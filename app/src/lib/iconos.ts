@@ -6,7 +6,7 @@ export const ICONOS_ACTIVIDAD = [
   { clave: 'reformer', nombre: 'Reformer con torre' },
   { clave: 'suelo', nombre: 'Pilates suelo' },
   { clave: 'funcional', nombre: 'Funcional' },
-  { clave: 'geronto', nombre: 'Gerontopilates' },
+  { clave: 'geronto', nombre: 'Pilates adaptado' },
   { clave: 'barre', nombre: 'Barre' },
   { clave: 'yoga-flow', nombre: 'Yoga flow' },
   { clave: 'hatha-yoga', nombre: 'Hatha yoga' },

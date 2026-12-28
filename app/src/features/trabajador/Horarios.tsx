@@ -6,8 +6,8 @@ import { clasesQueSeCancelarian, clasesQueSeMoverian } from '@/data/comandos';
 import { Boton, Chip, Entrada, Hoja, Interruptor, Seleccion, Vacio, toast } from '@/ui';
 import { cn } from '@/lib/cn';
 import { useTrabajador } from './useTrabajador';
-import { efectoEliminarPlantilla, fijosDePlantilla, monitores, ocupacionFijaDePlantilla, plantillasPorDia, plantillasVigentes } from './consultas';
-import { Confirmacion, Encabezado, PuntoColor, Segmentado } from './comunes';
+import { choquesDeFranja, efectoEliminarPlantilla, fijosDePlantilla, monitores, ocupacionFijaDePlantilla, plantillasPorDia, plantillasVigentes } from './consultas';
+import { AvisoMonitorOcupado, Confirmacion, Encabezado, PuntoColor, Segmentado } from './comunes';
 import { BannerSinPublicar } from './SinPublicar';
 
 const DIAS: DiaSemana[] = [1, 2, 3, 4, 5, 6, 7];
@@ -118,6 +118,13 @@ function HojaPlantilla({ plantilla, diaInicial, onCerrar }: { plantilla: Plantil
   const repetida = db.plantillas.find((x) => x.id !== plantilla?.id && x.activa && !x.eliminadaEl && f.activa
     && x.diaSemana === f.diaSemana && x.horaInicio.slice(0, 5) === f.horaInicio.slice(0, 5) && x.actividadId === f.actividadId
     && (!x.vigenciaHasta || !f.vigenciaDesde || x.vigenciaHasta >= f.vigenciaDesde) && (!f.vigenciaHasta || !x.vigenciaDesde || f.vigenciaHasta >= x.vigenciaDesde));
+  // El monitor elegido ya da otra clase a esa hora (si es una franja igual, ya lo dice el aviso de "franja igual").
+  const choques = choquesDeFranja(db, f, plantilla?.id ?? null, hoyISO());
+  const nombreActividad = (id: string) => db.actividades.find((a) => a.id === id)?.nombre ?? 'Clase';
+  const monitorOcupado = [
+    ...choques.franjas.filter((x) => x.id !== repetida?.id).map((x) => `${nombreActividad(x.actividadId)}, ${DIAS_SEMANA_LABEL[x.diaSemana].toLowerCase()} ${x.horaInicio.slice(0, 5)}–${horaFin(x.horaInicio, x.duracionMin)}`),
+    ...choques.extras.map((c) => `${nombreActividad(c.actividadId)} (clase extraordinaria), ${fechaCorta(c.fecha)} ${c.horaInicio.slice(0, 5)}–${horaFin(c.horaInicio, c.duracionMin)}`),
+  ];
   const guardar = async (confirmado = false, mover: boolean | null = null) => {
     if (!f.actividadId || !f.monitorId || !f.horaInicio) return toast.error('Completa actividad, hora y monitor.');
     if (!confirmado && aCancelar.clases.length > 0) return setConfirmar(true);
@@ -159,6 +166,7 @@ function HojaPlantilla({ plantilla, diaInicial, onCerrar }: { plantilla: Plantil
         <Seleccion etiqueta="Monitor/a" value={f.monitorId} onChange={(e) => setF({ ...f, monitorId: e.target.value })}>
           {mons.map((m) => <option key={m.id} value={m.id}>{m.nombre} {m.apellidos}</option>)}
         </Seleccion>
+        <AvisoMonitorOcupado nombre={mons.find((m) => m.id === f.monitorId)?.nombre ?? 'El monitor'} coincide={monitorOcupado} />
         <div className="grid grid-cols-2 gap-3">
           <Entrada etiqueta="Vigente desde" ayuda="Opcional" type="date" value={f.vigenciaDesde ?? ''} onChange={(e) => setF({ ...f, vigenciaDesde: e.target.value || null })} />
           <Entrada etiqueta="Vigente hasta" ayuda="Opcional" type="date" value={f.vigenciaHasta ?? ''} onChange={(e) => setF({ ...f, vigenciaHasta: e.target.value || null })} />
